@@ -213,6 +213,10 @@ The `.deb` installs a desktop entry + icon system-wide, so a packaged install sh
 
 It drops the same `fastviz.desktop` + icon into `~/.local/share`, matching the window's `app_id` (`fastviz`). On an X11/XWayland session the icon already works without this, since it's sent over the wire by the app itself.
 
+### Releasing
+
+Bump `version` under `[workspace.package]` in the root `Cargo.toml` (and run `cargo update -w` so `Cargo.lock` matches), then push to `master`. Once CI passes, the `auto-tag` workflow creates the `v<version>` tag and runs the release build, which publishes the tarballs and `.deb`s. Pushing a `v*` tag by hand also still works.
+
 ## Workspace layout
 
 | crate           | role                                                       |

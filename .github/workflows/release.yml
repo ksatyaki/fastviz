@@ -4,6 +4,14 @@ on:
   push:
     tags:
       - 'v*'
+  # Called by auto-tag.yml after it creates a tag. A tag pushed with the
+  # Actions token doesn't fire the push trigger above, so it calls us directly.
+  workflow_call:
+    inputs:
+      tag:
+        description: Tag to build and publish, e.g. v4.1.0
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -42,6 +50,8 @@ jobs:
           rm -rf /var/lib/apt/lists/*
 
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - name: Install Rust toolchain
         run: |
@@ -79,7 +89,7 @@ jobs:
       - name: Stage tarball
         run: |
           mkdir -p dist
-          tag="${GITHUB_REF_NAME}"
+          tag="${{ inputs.tag || github.ref_name }}"
           name="app-${tag}-x86_64-unknown-linux-gnu-${{ matrix.codename }}-${{ matrix.ros }}"
           cp target/release/app "dist/${name}"
           tar -C dist -czf "dist/${name}.tar.gz" "${name}"
@@ -96,6 +106,7 @@ jobs:
       - name: Upload to release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
           files: dist/*
           fail_on_unmatched_files: true
         env:
