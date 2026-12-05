@@ -52,6 +52,8 @@ pub fn spawn_pose_stamped_topic(
     spawner
         .spawn_local(async move {
             let mut first = true;
+            // Skip identical re-publishes (no revision bump, no GPU upload).
+            let mut last: Option<Arrow> = None;
             while let Some(msg) = sub.next().await {
                 if cancelled.read().contains(&topic) {
                     break;
@@ -67,6 +69,10 @@ pub fn spawn_pose_stamped_topic(
                     log::info!("{topic}: first message (frame={})", msg.header.frame_id);
                     first = false;
                 }
+                if last.as_ref() == Some(&arrow) {
+                    continue;
+                }
+                last = Some(arrow.clone());
                 let entity = SceneEntity::new(id, ScenePrimitive::Arrows(vec![arrow]))
                     .with_label(topic.clone());
                 scene.write().upsert(entity);
@@ -103,6 +109,8 @@ pub fn spawn_pose_array_topic(
     spawner
         .spawn_local(async move {
             let mut first = true;
+            // Skip identical re-publishes (no revision bump, no GPU upload).
+            let mut last: Option<Vec<Arrow>> = None;
             while let Some(msg) = sub.next().await {
                 if cancelled.read().contains(&topic) {
                     break;
@@ -120,6 +128,10 @@ pub fn spawn_pose_array_topic(
                     );
                     first = false;
                 }
+                if last.as_ref() == Some(&arrows) {
+                    continue;
+                }
+                last = Some(arrows.clone());
                 let entity = SceneEntity::new(id, ScenePrimitive::Arrows(arrows))
                     .with_label(topic.clone());
                 scene.write().upsert(entity);

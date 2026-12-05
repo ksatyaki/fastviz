@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::sync::atomic::AtomicU32;
 use std::sync::Arc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use crossbeam_channel::{bounded, unbounded, Receiver, Sender};
@@ -239,9 +239,14 @@ fn run(
         }
     }
 
-    // Discovery cadence: 20 ms ticks → poll every 50 iterations ≈ 1 Hz.
-    const DISCOVERY_EVERY_N_TICKS: u32 = 50;
-    let mut tick_count: u32 = 0;
+    // Topic discovery runs once a second. Timed with a clock: ticks are
+    // driven by incoming messages, so a tick count isn't a stable measure.
+    const DISCOVERY_PERIOD: Duration = Duration::from_secs(1);
+    let mut last_discovery = Instant::now();
+    // TF-driven transform refresh is capped at 100 Hz; /tf can arrive much
+    // faster and every refresh triggers a redraw.
+    const REFRESH_PERIOD: Duration = Duration::from_millis(10);
+    let mut last_refresh = Instant::now() - REFRESH_PERIOD;
 
     // Lazily-created untyped publishers, keyed by (topic, type_name). Kept for
     // the life of the executor so repeat/rate publishes reuse the same handle.
@@ -250,14 +255,19 @@ fn run(
     let mut pool = pool;
     while shutdown.try_recv().is_err() {
         // Block on the rcl wait set for up to 20ms for new work.
+        let wait_start = Instant::now();
         node.spin_once(Duration::from_millis(20));
         // r2r's spin_once takes exactly one rcl message per ready subscriber
         // per call. Latched (TRANSIENT_LOCAL) topics like /tf_static can land
         // several messages back-to-back at startup as each publisher's latched
         // message is delivered — drain them in the same iteration so downstream
         // subscribers see a fully-populated TF tree before their first lookup.
-        for _ in 0..32 {
-            node.spin_once(Duration::ZERO);
+        // Only when the wait ended early (something arrived): an idle timeout
+        // means nothing is queued, so the 32 extra polls would be wasted.
+        if wait_start.elapsed() < Duration::from_millis(19) {
+            for _ in 0..32 {
+                node.spin_once(Duration::ZERO);
+            }
         }
         pool.run_until_stalled();
 
@@ -325,29 +335,32 @@ fn run(
         // current TF tree. This is what makes a late /tf message *retroactively*
         // fix a scan/cloud/URDF that was rendered with `IDENTITY` because TF
         // wasn't ready when its message arrived.
-        tf_refresh.refresh(&tf_tree, &cfg.reference_frame, &scene);
-        // Re-publish per-frame axis entities so the user gets an RViz-style TF
-        // display they can toggle per-frame in the side panel.
-        tf_axes.refresh(&tf_tree, &cfg.reference_frame, &scene);
-        tick_count = tick_count.wrapping_add(1);
-        if tick_count.is_multiple_of(DISCOVERY_EVERY_N_TICKS) {
-            if let Err(e) = subscribers::discovery::tick(
-                &mut node,
-                &spawner,
-                &scene,
-                &tf_tree,
-                &tf_refresh,
-                &cfg,
-                &mut registry,
-                &stats,
-            ) {
-                log::warn!("discovery tick failed: {e:#}");
-            }
-            // Refresh the shared topic-graph snapshot for the UI's topic
-            // discoverer. Cheap (single rcl call) and runs unconditionally —
-            // wildcard config is no longer the only consumer.
+        if last_refresh.elapsed() >= REFRESH_PERIOD {
+            last_refresh = Instant::now();
+            tf_refresh.refresh(&tf_tree, &cfg.reference_frame, &scene);
+            // Re-publish per-frame axis entities so the user gets an RViz-style
+            // TF display they can toggle per-frame in the side panel.
+            tf_axes.refresh(&tf_tree, &cfg.reference_frame, &scene);
+        }
+        if last_discovery.elapsed() >= DISCOVERY_PERIOD {
+            last_discovery = Instant::now();
+            // One topic-graph snapshot feeds both wildcard discovery and the
+            // UI's topic discoverer.
             match node.get_topic_names_and_types() {
                 Ok(snapshot) => {
+                    if let Err(e) = subscribers::discovery::tick(
+                        &mut node,
+                        &spawner,
+                        &scene,
+                        &tf_tree,
+                        &tf_refresh,
+                        &cfg,
+                        &mut registry,
+                        &stats,
+                        &snapshot,
+                    ) {
+                        log::warn!("discovery tick failed: {e:#}");
+                    }
                     let mut list: Vec<(String, Vec<String>)> =
                         snapshot.into_iter().collect();
                     list.sort_by(|a, b| a.0.cmp(&b.0));

@@ -23,6 +23,8 @@ pub struct GpuContext {
     /// when MSAA is unavailable, in which case passes render straight to the
     /// swapchain.
     pub msaa_view: Option<wgpu::TextureView>,
+    /// True on a discrete GPU. Turns on MSAA and other costly visual extras.
+    pub high_quality: bool,
 }
 
 pub const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
@@ -107,13 +109,26 @@ impl GpuContext {
         };
         surface.configure(&device, &surface_config);
 
-        // Pick an MSAA level the adapter can actually back for this format.
-        let sample_count = if surface_format_supports_msaa(&adapter, surface_format, MSAA_SAMPLES) {
+        // Costly extras (MSAA, dense grid lines) only on a discrete GPU. On an
+        // integrated GPU or a CPU renderer (llvmpipe) they cost more than all
+        // the actual scene content combined.
+        let high_quality = info.device_type == wgpu::DeviceType::DiscreteGpu;
+        let sample_count = if !high_quality {
+            log::info!("no discrete GPU ({:?}); MSAA off", info.device_type);
+            1
+        } else if surface_format_supports_msaa(&adapter, surface_format, MSAA_SAMPLES) {
             MSAA_SAMPLES
         } else {
             log::info!("MSAA x{MSAA_SAMPLES} unsupported for {surface_format:?}; disabling AA");
             1
         };
+        log::info!(
+            "surface {}x{} {:?} present={:?} msaa={sample_count}",
+            surface_config.width,
+            surface_config.height,
+            surface_format,
+            surface_config.present_mode
+        );
 
         let depth_view =
             create_depth_view(&device, width.max(1), height.max(1), sample_count);
@@ -136,6 +151,7 @@ impl GpuContext {
             depth_format: DEPTH_FORMAT,
             sample_count,
             msaa_view,
+            high_quality,
         })
     }
 

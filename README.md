@@ -84,6 +84,13 @@ fastviz [--ref-frame FRAME] [--config PATH] [--urdf PATH] [--width N] [--height 
 
 `--ref-frame` and `--urdf` win over the matching config-file values when both are set.
 
+### Performance
+
+- MSAA anti-aliasing, the 0.1 m reference-grid lines and soft window shadows are on only with a discrete GPU. On integrated GPUs and CPU rendering (llvmpipe) they cost more than the actual scene.
+- The view redraws only when something changes (input, new data, UI animation), plus a slow 4 Hz refresh. The status bar shows the redraw rate (`fps`) and the cost of one frame (`draw`).
+- No discrete GPU but an Intel/AMD built-in one? Make sure its Vulkan driver is installed (`mesa-vulkan-drivers`) and, in Docker, that `/dev/dri` is passed through. `vulkaninfo --summary` should not list only `llvmpipe`.
+- `FASTVIZ_PROFILE=1` prints per-stage frame times every 2 s. `--mock` with `FASTVIZ_MOCK_MAP=<cells>` and `FASTVIZ_MOCK_ARROWS=<n>` gives a test scene without ROS.
+
 ## Configuration
 
 [configs/default.toml](configs/default.toml) mirrors `RosConfig::default()` and is the source of truth. Other presets live alongside it (e.g. [configs/turtlebot4.toml](configs/turtlebot4.toml)). Key features:

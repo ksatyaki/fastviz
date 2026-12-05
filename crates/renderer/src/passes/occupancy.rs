@@ -46,6 +46,10 @@ pub struct OccupancyPass {
     quad_vb: wgpu::Buffer,
     quad_ib: wgpu::Buffer,
     grids: HashMap<EntityId, GpuGrid>,
+    /// Visible grids in draw order, rebuilt in `prepare` so `draw` needs no
+    /// scene access. Reused across frames to avoid per-frame allocation.
+    draw_list: Vec<EntityId>,
+    seen: HashSet<EntityId>,
 }
 
 impl OccupancyPass {
@@ -183,15 +187,21 @@ impl OccupancyPass {
             quad_vb,
             quad_ib,
             grids: HashMap::new(),
+            draw_list: Vec::new(),
+            seen: HashSet::new(),
         }
     }
 
     pub fn prepare(&mut self, gpu: &GpuContext, scene: &SceneGraph) {
-        let mut seen: HashSet<EntityId> = HashSet::new();
+        self.seen.clear();
+        self.draw_list.clear();
 
         for entity in scene.entities.values() {
             let ScenePrimitive::Grid(grid) = &entity.primitive else { continue };
-            seen.insert(entity.id);
+            self.seen.insert(entity.id);
+            if entity.visible {
+                self.draw_list.push(entity.id);
+            }
 
             // Re-create the GPU grid when dimensions change OR when no entry
             // exists yet. A dimension change forces a fresh texture; we mark
@@ -259,33 +269,23 @@ impl OccupancyPass {
             }
         }
 
+        let seen = &self.seen;
         self.grids.retain(|id, _| seen.contains(id));
+        // Grids are coplanar (the XZ plane) and alpha-blended, so draw order
+        // decides the overlay. Sort by EntityId so the static map (id 1000)
+        // draws first and costmaps (id 2500+) blend on top of it.
+        self.draw_list.sort();
     }
 
-    pub fn draw<'a>(
-        &'a self,
-        rpass: &mut wgpu::RenderPass<'a>,
-        camera_bg: &'a wgpu::BindGroup,
-        scene: &SceneGraph,
-    ) {
-        if self.grids.is_empty() {
+    pub fn draw<'a>(&'a self, rpass: &mut wgpu::RenderPass<'a>, camera_bg: &'a wgpu::BindGroup) {
+        if self.draw_list.is_empty() {
             return;
         }
         rpass.set_pipeline(&self.pipeline);
         rpass.set_bind_group(0, camera_bg, &[]);
         rpass.set_vertex_buffer(0, self.quad_vb.slice(..));
         rpass.set_index_buffer(self.quad_ib.slice(..), wgpu::IndexFormat::Uint32);
-        // Grids are coplanar (the XZ plane) and alpha-blended, so draw order
-        // decides the overlay. Sort by EntityId so the static map (id 1000)
-        // draws first and costmaps (id 2500+) blend on top of it.
-        let mut ids: Vec<&EntityId> = self.grids.keys().collect();
-        ids.sort();
-        for id in ids {
-            if let Some(e) = scene.entities.get(id) {
-                if !e.visible {
-                    continue;
-                }
-            }
+        for id in &self.draw_list {
             let gg = &self.grids[id];
             rpass.set_bind_group(1, &gg.bind_group, &[]);
             rpass.draw_indexed(0..6, 0, 0..1);

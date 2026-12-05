@@ -98,15 +98,17 @@ impl MockInjector {
         );
 
         // 10x10 occupancy grid at the origin (centered on -X side).
-        let cols = 10u32;
-        let rows = 10u32;
-        let cell = 0.5;
+        // FASTVIZ_MOCK_MAP=N makes it an NxN map at 5 cm (profiling).
+        let big: Option<u32> = std::env::var("FASTVIZ_MOCK_MAP").ok().and_then(|v| v.parse().ok());
+        let cols = big.unwrap_or(10);
+        let rows = big.unwrap_or(10);
+        let cell = if big.is_some() { 0.05 } else { 0.5 };
         let cells = pseudo_random_cells(cols, rows, 0xC0FFEE);
         scene.upsert(
             SceneEntity::new(
                 ID_OCCUPANCY,
                 ScenePrimitive::Grid(Grid {
-                    origin: Vec2::new(-3.5, -1.0),
+                    origin: if big.is_some() { Vec2::splat(-(cols as f32) * cell * 0.5) } else { Vec2::new(-3.5, -1.0) },
                     cell_size: cell,
                     cols,
                     rows,
@@ -174,9 +176,11 @@ impl MockInjector {
         );
 
         // A dense PoseArray-style cluster of arrows.
-        let mut arrows = Vec::with_capacity(36);
-        for i in 0..36 {
-            let theta = (i as f32 / 36.0) * TAU;
+        // FASTVIZ_MOCK_ARROWS=K overrides the arrow count (profiling).
+        let n_arrows: usize = std::env::var("FASTVIZ_MOCK_ARROWS").ok().and_then(|v| v.parse().ok()).unwrap_or(36);
+        let mut arrows = Vec::with_capacity(n_arrows);
+        for i in 0..n_arrows {
+            let theta = (i as f32 / n_arrows as f32) * TAU;
             let r = 1.2;
             let origin = Vec3::new(r * theta.cos() + 3.0, 0.0, r * theta.sin() - 1.5);
             let dir = Vec3::new(-theta.sin(), 0.0, theta.cos());

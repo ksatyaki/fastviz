@@ -9,7 +9,7 @@
 use std::mem::size_of;
 
 use bytemuck::{Pod, Zeroable};
-use scene::{SceneGraph, ScenePrimitive};
+use scene::{SceneGraph, ScenePrimitive, PrimKind};
 
 use crate::gpu::{GpuContext, DEPTH_FORMAT};
 
@@ -273,7 +273,7 @@ impl PointPass {
                 .write_buffer(&self.screen_buffer, 0, bytemuck::bytes_of(&screen));
         }
 
-        let revision = scene.revision();
+        let revision = scene.kind_revision(&[PrimKind::Points]);
         if self.last_revision == Some(revision) {
             return; // scene unchanged — keep cached buffers + draw list
         }

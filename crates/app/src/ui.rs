@@ -443,20 +443,6 @@ pub fn draw(
     #[cfg(feature = "ros")] publish_requests: &mut Vec<ros_node::PublishRequest>,
     #[cfg(feature = "ros")] load_request: &mut Option<std::path::PathBuf>,
 ) {
-    // Build the list of TF frames currently in the scene for the follow-frame
-    // dropdown. Cheap — there are typically tens of frames.
-    let mut available_frames: Vec<String> = scene
-        .entities
-        .values()
-        .filter_map(|e| {
-            e.label
-                .as_deref()
-                .and_then(|l| l.strip_prefix("tf: "))
-                .map(|s| s.to_string())
-        })
-        .collect();
-    available_frames.sort();
-    available_frames.dedup();
     egui::TopBottomPanel::top("toolbar")
         .exact_height(36.0)
         .show(ctx, |ui| {
@@ -561,10 +547,19 @@ pub fn draw(
                         {
                             *follow_frame = None;
                         }
-                        for name in &available_frames {
-                            let selected = follow_frame.as_deref() == Some(name.as_str());
+                        // TF frames in the scene; built only while the
+                        // dropdown is open.
+                        let mut available_frames: Vec<&str> = scene
+                            .entities
+                            .values()
+                            .filter_map(|e| e.label.as_deref().and_then(|l| l.strip_prefix("tf: ")))
+                            .collect();
+                        available_frames.sort_unstable();
+                        available_frames.dedup();
+                        for name in available_frames {
+                            let selected = follow_frame.as_deref() == Some(name);
                             if ui.selectable_label(selected, name).clicked() {
-                                *follow_frame = Some(name.clone());
+                                *follow_frame = Some(name.to_string());
                             }
                         }
                     });
@@ -585,12 +580,18 @@ pub fn draw(
                         *theme_mode = theme_mode.toggled();
                     }
                     ui.separator();
+                    // Frames are drawn only when something changes, so fps is
+                    // the redraw rate; "draw" is what one frame costs.
                     let dt = stats.smoothed_frame_seconds;
                     let fps = if dt > 1e-6 { 1.0 / dt } else { 0.0 };
                     ui.label(
-                        RichText::new(format!("{fps:5.1} fps  {:.1} ms", dt * 1000.0))
-                            .monospace(),
-                    );
+                        RichText::new(format!(
+                            "{fps:5.1} fps  draw {:.1} ms",
+                            stats.smoothed_render_seconds * 1000.0
+                        ))
+                        .monospace(),
+                    )
+                    .on_hover_text("fps: how often the view is redrawn (only when something changes). draw: time to render one frame.");
                     if pc2.received > 0 {
                         ui.separator();
                         let dropped = pc2.received.saturating_sub(pc2.displayed);
