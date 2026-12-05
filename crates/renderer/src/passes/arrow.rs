@@ -13,7 +13,7 @@ use std::mem::size_of;
 
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Quat, Vec3};
-use scene::{Arrow, SceneGraph, ScenePrimitive, Vertex, PrimKind};
+use scene::{Arrow, PrimKind, SceneGraph, ScenePrimitive, Vertex};
 
 use crate::gpu::{GpuContext, DEPTH_FORMAT};
 
@@ -256,11 +256,7 @@ impl ArrowPass {
         }
     }
 
-    pub fn draw<'a>(
-        &'a self,
-        rpass: &mut wgpu::RenderPass<'a>,
-        camera_bg: &'a wgpu::BindGroup,
-    ) {
+    pub fn draw<'a>(&'a self, rpass: &mut wgpu::RenderPass<'a>, camera_bg: &'a wgpu::BindGroup) {
         if self.shaft_live == 0 && self.head_live == 0 {
             return;
         }

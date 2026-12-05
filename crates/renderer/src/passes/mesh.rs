@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 use std::mem::size_of;
 
 use bytemuck::{Pod, Zeroable};
-use scene::{EntityId, Mesh, SceneGraph, ScenePrimitive, Vertex, PrimKind};
+use scene::{EntityId, Mesh, PrimKind, SceneGraph, ScenePrimitive, Vertex};
 
 use crate::gpu::{GpuContext, DEPTH_FORMAT};
 
@@ -24,17 +24,17 @@ struct SharedGeometry {
     vertex_buffer: wgpu::Buffer,
     index_buffer: wgpu::Buffer,
     index_count: u32,
-    
+
     instance_buffer: wgpu::Buffer,
     instance_capacity: usize,
-    
+
     instances: Vec<InstanceUniform>,
 }
 
 pub struct MeshPass {
     fill_pipeline: wgpu::RenderPipeline,
     geometries: HashMap<u64, SharedGeometry>,
-    
+
     /// Maps an EntityId to its geometry hash so we know which SharedGeometry to use
     entity_to_hash: HashMap<EntityId, u64>,
     /// We also track the revision of the entity when we computed its hash,
@@ -147,7 +147,9 @@ impl MeshPass {
         let mut referenced: HashSet<u64> = HashSet::new();
 
         for entity in scene.entities.values() {
-            let ScenePrimitive::Mesh(mesh) = &entity.primitive else { continue };
+            let ScenePrimitive::Mesh(mesh) = &entity.primitive else {
+                continue;
+            };
             seen.insert(entity.id);
 
             let mut current_hash = *self.entity_to_hash.get(&entity.id).unwrap_or(&0);
@@ -175,7 +177,11 @@ impl MeshPass {
                 model: entity.transform.to_cols_array_2d(),
                 color: mesh.material.base_color.to_array(),
             };
-            self.geometries.get_mut(&current_hash).unwrap().instances.push(inst);
+            self.geometries
+                .get_mut(&current_hash)
+                .unwrap()
+                .instances
+                .push(inst);
         }
 
         self.entity_to_hash.retain(|id, _| seen.contains(id));
@@ -200,21 +206,21 @@ impl MeshPass {
                     mapped_at_creation: false,
                 });
             }
-            gpu.queue.write_buffer(&geo.instance_buffer, 0, bytemuck::cast_slice(&geo.instances));
+            gpu.queue.write_buffer(
+                &geo.instance_buffer,
+                0,
+                bytemuck::cast_slice(&geo.instances),
+            );
         }
     }
 
-    pub fn draw<'a>(
-        &'a self,
-        rpass: &mut wgpu::RenderPass<'a>,
-        camera_bg: &'a wgpu::BindGroup,
-    ) {
+    pub fn draw<'a>(&'a self, rpass: &mut wgpu::RenderPass<'a>, camera_bg: &'a wgpu::BindGroup) {
         if self.geometries.is_empty() {
             return;
         }
         rpass.set_pipeline(&self.fill_pipeline);
         rpass.set_bind_group(0, camera_bg, &[]);
-        
+
         for geo in self.geometries.values() {
             if geo.instances.is_empty() {
                 continue;
@@ -227,10 +233,7 @@ impl MeshPass {
     }
 }
 
-fn create_shared_geometry(
-    gpu: &GpuContext,
-    mesh: &Mesh,
-) -> SharedGeometry {
+fn create_shared_geometry(gpu: &GpuContext, mesh: &Mesh) -> SharedGeometry {
     let vertex_buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("mesh-vb"),
         size: ((mesh.vertices.len().max(1)) * size_of::<Vertex>()) as u64,
@@ -243,8 +246,10 @@ fn create_shared_geometry(
         usage: wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     });
-    gpu.queue.write_buffer(&vertex_buffer, 0, bytemuck::cast_slice(&mesh.vertices));
-    gpu.queue.write_buffer(&index_buffer, 0, bytemuck::cast_slice(&mesh.indices));
+    gpu.queue
+        .write_buffer(&vertex_buffer, 0, bytemuck::cast_slice(&mesh.vertices));
+    gpu.queue
+        .write_buffer(&index_buffer, 0, bytemuck::cast_slice(&mesh.indices));
 
     let instance_capacity = 64usize;
     let instance_buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {

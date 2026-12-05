@@ -46,9 +46,7 @@ struct Inner {
 
 impl TfAxesRegistry {
     pub fn new() -> Arc<Self> {
-        Self::with_scale(Arc::new(AtomicU32::new(
-            DEFAULT_AXIS_LENGTH_M.to_bits(),
-        )))
+        Self::with_scale(Arc::new(AtomicU32::new(DEFAULT_AXIS_LENGTH_M.to_bits())))
     }
 
     pub fn with_scale(axis_length: Arc<AtomicU32>) -> Arc<Self> {
@@ -168,8 +166,14 @@ mod tests {
         let tf = TfTree::new();
         {
             let mut f = tf.frames.write();
-            f.insert("odom".into(), translation_entry("map", Vec3::new(1.0, 0.0, 0.0)));
-            f.insert("base".into(), translation_entry("odom", Vec3::new(0.0, 2.0, 0.0)));
+            f.insert(
+                "odom".into(),
+                translation_entry("map", Vec3::new(1.0, 0.0, 0.0)),
+            );
+            f.insert(
+                "base".into(),
+                translation_entry("odom", Vec3::new(0.0, 2.0, 0.0)),
+            );
         }
         let reg = TfAxesRegistry::new();
         reg.refresh(&tf, "map", &scene);
@@ -195,7 +199,10 @@ mod tests {
         let tf = TfTree::new();
         {
             let mut f = tf.frames.write();
-            f.insert("odom".into(), translation_entry("map", Vec3::new(1.0, 0.0, 0.0)));
+            f.insert(
+                "odom".into(),
+                translation_entry("map", Vec3::new(1.0, 0.0, 0.0)),
+            );
         }
         let reg = TfAxesRegistry::new();
         reg.refresh(&tf, "map", &scene);
@@ -214,7 +221,10 @@ mod tests {
         // Move odom and refresh again; visibility must NOT flip back to true.
         {
             let mut f = tf.frames.write();
-            f.insert("odom".into(), translation_entry("map", Vec3::new(5.0, 0.0, 0.0)));
+            f.insert(
+                "odom".into(),
+                translation_entry("map", Vec3::new(5.0, 0.0, 0.0)),
+            );
         }
         reg.refresh(&tf, "map", &scene);
         assert!(!scene.read().entities[&odom_id].visible);
@@ -226,7 +236,10 @@ mod tests {
         let tf = TfTree::new();
         {
             let mut f = tf.frames.write();
-            f.insert("odom".into(), translation_entry("map", Vec3::new(1.0, 0.0, 0.0)));
+            f.insert(
+                "odom".into(),
+                translation_entry("map", Vec3::new(1.0, 0.0, 0.0)),
+            );
         }
         let reg = TfAxesRegistry::new();
         reg.refresh(&tf, "map", &scene);
@@ -241,7 +254,10 @@ mod tests {
         let tf = TfTree::new();
         {
             let mut f = tf.frames.write();
-            f.insert("odom".into(), translation_entry("map", Vec3::new(1.0, 0.0, 0.0)));
+            f.insert(
+                "odom".into(),
+                translation_entry("map", Vec3::new(1.0, 0.0, 0.0)),
+            );
         }
         let reg = TfAxesRegistry::new();
         reg.refresh(&tf, "map", &scene);

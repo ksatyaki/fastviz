@@ -87,11 +87,7 @@ impl ReferenceGridPass {
         }
     }
 
-    pub fn draw<'a>(
-        &'a self,
-        rpass: &mut wgpu::RenderPass<'a>,
-        camera_bg: &'a wgpu::BindGroup,
-    ) {
+    pub fn draw<'a>(&'a self, rpass: &mut wgpu::RenderPass<'a>, camera_bg: &'a wgpu::BindGroup) {
         if !self.visible {
             return;
         }
@@ -117,10 +113,22 @@ fn build_grid_vertices(extent: f32, major: f32, minor: Option<f32>) -> Vec<LineV
         if (t.abs() < 1e-4) || ((t / major).round() * major - t).abs() < 1e-4 {
             continue;
         }
-        out.push(LineVertex { position: [t, 0.0, -extent], color: minor_color });
-        out.push(LineVertex { position: [t, 0.0,  extent], color: minor_color });
-        out.push(LineVertex { position: [-extent, 0.0, t], color: minor_color });
-        out.push(LineVertex { position: [ extent, 0.0, t], color: minor_color });
+        out.push(LineVertex {
+            position: [t, 0.0, -extent],
+            color: minor_color,
+        });
+        out.push(LineVertex {
+            position: [t, 0.0, extent],
+            color: minor_color,
+        });
+        out.push(LineVertex {
+            position: [-extent, 0.0, t],
+            color: minor_color,
+        });
+        out.push(LineVertex {
+            position: [extent, 0.0, t],
+            color: minor_color,
+        });
     }
 
     let n_major = (extent / major) as i32;
@@ -129,17 +137,41 @@ fn build_grid_vertices(extent: f32, major: f32, minor: Option<f32>) -> Vec<LineV
         if t.abs() < 1e-4 {
             continue;
         }
-        out.push(LineVertex { position: [t, 0.0, -extent], color: major_color });
-        out.push(LineVertex { position: [t, 0.0,  extent], color: major_color });
-        out.push(LineVertex { position: [-extent, 0.0, t], color: major_color });
-        out.push(LineVertex { position: [ extent, 0.0, t], color: major_color });
+        out.push(LineVertex {
+            position: [t, 0.0, -extent],
+            color: major_color,
+        });
+        out.push(LineVertex {
+            position: [t, 0.0, extent],
+            color: major_color,
+        });
+        out.push(LineVertex {
+            position: [-extent, 0.0, t],
+            color: major_color,
+        });
+        out.push(LineVertex {
+            position: [extent, 0.0, t],
+            color: major_color,
+        });
     }
 
     // Origin axes (red = +X, blue = +Z).
-    out.push(LineVertex { position: [-extent, 0.0, 0.0], color: axis_x });
-    out.push(LineVertex { position: [ extent, 0.0, 0.0], color: axis_x });
-    out.push(LineVertex { position: [0.0, 0.0, -extent], color: axis_z });
-    out.push(LineVertex { position: [0.0, 0.0,  extent], color: axis_z });
+    out.push(LineVertex {
+        position: [-extent, 0.0, 0.0],
+        color: axis_x,
+    });
+    out.push(LineVertex {
+        position: [extent, 0.0, 0.0],
+        color: axis_x,
+    });
+    out.push(LineVertex {
+        position: [0.0, 0.0, -extent],
+        color: axis_z,
+    });
+    out.push(LineVertex {
+        position: [0.0, 0.0, extent],
+        color: axis_z,
+    });
 
     out
 }

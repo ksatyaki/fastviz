@@ -6,7 +6,7 @@ use std::collections::HashSet;
 
 use egui::{Align, Color32, FontFamily, FontId, Layout, RichText};
 use renderer::{FrameStats, OrbitCamera};
-use scene::{EntityId, ScenePrimitive, SceneGraph};
+use scene::{EntityId, SceneGraph, ScenePrimitive};
 
 use crate::theme;
 
@@ -40,8 +40,7 @@ fn topic_for_entity(id: EntityId, label: Option<&str>) -> Option<&str> {
     // TF / URDF use non-topic labels; they're grouped separately.
     let in_tf_range =
         id.0 >= TF_FRAME_BASE && id.0 < TF_FRAME_BASE.saturating_add(TF_FRAME_CAPACITY);
-    let in_urdf_range =
-        id.0 >= URDF_LINK_BASE && id.0 < URDF_LINK_BASE.saturating_add(1_000_000);
+    let in_urdf_range = id.0 >= URDF_LINK_BASE && id.0 < URDF_LINK_BASE.saturating_add(1_000_000);
     if in_tf_range || in_urdf_range {
         return None;
     }
@@ -81,10 +80,7 @@ enum BulkVis {
     Mixed,
 }
 
-fn bulk_state<'a, I: IntoIterator<Item = &'a EntityId>>(
-    scene: &SceneGraph,
-    ids: I,
-) -> BulkVis {
+fn bulk_state<'a, I: IntoIterator<Item = &'a EntityId>>(scene: &SceneGraph, ids: I) -> BulkVis {
     let (mut all_on, mut all_off, mut empty) = (true, true, true);
     for id in ids {
         if let Some(e) = scene.entities.get(id) {
@@ -762,7 +758,15 @@ pub fn draw(
     #[cfg(feature = "ros")]
     if let Some(tctx) = topic_ctx {
         draw_add_topics(ctx, discoverer, tctx, add_requests);
-        draw_save_config(ctx, save_state, tctx, scene, groups, *tf_axis_length, camera);
+        draw_save_config(
+            ctx,
+            save_state,
+            tctx,
+            scene,
+            groups,
+            *tf_axis_length,
+            camera,
+        );
         draw_load_config(ctx, load_state, load_request);
         draw_publish(ctx, publish_state, tctx, publish_requests);
     }
@@ -794,7 +798,12 @@ impl NsNode {
 
     /// Total leaf count in this subtree.
     fn leaf_count(&self) -> usize {
-        self.leaves.len() + self.children.values().map(NsNode::leaf_count).sum::<usize>()
+        self.leaves.len()
+            + self
+                .children
+                .values()
+                .map(NsNode::leaf_count)
+                .sum::<usize>()
     }
 
     /// Collect every leaf in this subtree not already in `active` into `out`.
@@ -829,8 +838,7 @@ fn draw_add_topics(
         .open(&mut open)
         .show(ctx, |ui| {
             let snapshot: Vec<(String, Vec<String>)> = tctx.topics.read().clone();
-            let active: HashSet<&str> =
-                tctx.active_topics.iter().map(String::as_str).collect();
+            let active: HashSet<&str> = tctx.active_topics.iter().map(String::as_str).collect();
 
             // Partition into supported (build a namespace tree) and unsupported.
             let mut root = NsNode::default();
@@ -880,10 +888,7 @@ fn draw_add_topics(
                         .show(ui, |ui| {
                             unsupported.sort_by(|a, b| a.0.cmp(b.0));
                             for (topic, ty) in &unsupported {
-                                ui.label(
-                                    RichText::new(format!("{topic}  ·  {ty}"))
-                                        .weak(),
-                                );
+                                ui.label(RichText::new(format!("{topic}  ·  {ty}")).weak());
                             }
                         });
                     }
@@ -975,8 +980,7 @@ fn draw_save_config(
                         .desired_width(220.0)
                         .hint_text("fastviz"),
                 );
-                save_clicked = (resp.lost_focus()
-                    && ui.input(|i| i.key_pressed(egui::Key::Enter)))
+                save_clicked = (resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
                     || ui.button("Save").clicked();
                 ui.label(".toml");
             });
@@ -1040,8 +1044,7 @@ fn draw_load_config(
                         .desired_width(280.0)
                         .hint_text("fastviz.toml"),
                 );
-                load_clicked = (resp.lost_focus()
-                    && ui.input(|i| i.key_pressed(egui::Key::Enter)))
+                load_clicked = (resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
                     || ui.button("Load").clicked();
             });
             if load_clicked {
@@ -1174,8 +1177,8 @@ fn draw_publish(
                 });
             ui.separator();
             ui.horizontal(|ui| {
-                let can_publish = !state.topic.trim().is_empty()
-                    && !state.type_name.trim().is_empty();
+                let can_publish =
+                    !state.topic.trim().is_empty() && !state.type_name.trim().is_empty();
                 if ui
                     .add_enabled(can_publish, egui::Button::new("Publish"))
                     .clicked()
@@ -1283,7 +1286,15 @@ fn draw_group(
                     }
                 }
                 for (topic, ids) in &by_topic {
-                    draw_topic_bucket(ui, scene, topic, ids, selection, edit_popup, remove_requests);
+                    draw_topic_bucket(
+                        ui,
+                        scene,
+                        topic,
+                        ids,
+                        selection,
+                        edit_popup,
+                        remove_requests,
+                    );
                 }
                 for id in &topicless {
                     draw_entity_leaf(ui, scene, *id, selection, edit_popup);
@@ -1548,7 +1559,10 @@ fn draw_entity_style_editor(
         let canonical = c.to_hex();
         // Initialize / re-sync the text buffer from the live primitive when the
         // user isn't actively typing into it.
-        let entry = edit_state.hex.entry(id).or_insert_with(|| canonical.clone());
+        let entry = edit_state
+            .hex
+            .entry(id)
+            .or_insert_with(|| canonical.clone());
         ui.horizontal(|ui| {
             ui.label("color");
             let resp = ui.add(
@@ -1557,8 +1571,7 @@ fn draw_entity_style_editor(
                     .hint_text("#RRGGBB"),
             );
             let commit = resp.lost_focus()
-                || (resp.changed()
-                    && ui.input(|i| i.key_pressed(egui::Key::Enter)));
+                || (resp.changed() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
             if commit {
                 if let Some(parsed) = scene::Color::from_hex(entry) {
                     scene.set_color_override(id, Some(parsed));
@@ -1571,7 +1584,11 @@ fn draw_entity_style_editor(
                 // External change (e.g. subscriber pushed a new style) — sync.
                 *entry = canonical.clone();
             }
-            if ui.small_button("reset").on_hover_text("Drop color override").clicked() {
+            if ui
+                .small_button("reset")
+                .on_hover_text("Drop color override")
+                .clicked()
+            {
                 scene.set_color_override(id, None);
                 *entry = canonical.clone();
             }
@@ -1585,10 +1602,9 @@ fn draw_entity_style_editor(
             let (label, hover) = match prim_kind {
                 // Polyline.width renders as a world-space line thickness now
                 // (instanced quads), so present it in meters.
-                StyleEditKind::Polyline => (
-                    "thickness (m)",
-                    "World-space line thickness in meters.",
-                ),
+                StyleEditKind::Polyline => {
+                    ("thickness (m)", "World-space line thickness in meters.")
+                }
                 StyleEditKind::Arrows => (
                     "length (m)",
                     "Arrow length in meters (shaft + head scale proportionally).",
@@ -1598,17 +1614,22 @@ fn draw_entity_style_editor(
             let mut val = s;
             ui.horizontal(|ui| {
                 ui.label(label);
-                let resp = ui.add(
-                    egui::DragValue::new(&mut val)
-                        .speed(0.01)
-                        .range(0.001..=100.0)
-                        .max_decimals(3),
-                )
-                .on_hover_text(hover);
+                let resp = ui
+                    .add(
+                        egui::DragValue::new(&mut val)
+                            .speed(0.01)
+                            .range(0.001..=100.0)
+                            .max_decimals(3),
+                    )
+                    .on_hover_text(hover);
                 if resp.changed() {
                     scene.set_scale_override(id, Some(val));
                 }
-                if ui.small_button("reset").on_hover_text("Drop scale override").clicked() {
+                if ui
+                    .small_button("reset")
+                    .on_hover_text("Drop scale override")
+                    .clicked()
+                {
                     scene.set_scale_override(id, None);
                 }
             });
@@ -1622,13 +1643,14 @@ fn draw_entity_style_editor(
             let mut val = h;
             ui.horizontal(|ui| {
                 ui.label("head size (m)");
-                let resp = ui.add(
-                    egui::DragValue::new(&mut val)
-                        .speed(0.005)
-                        .range(0.001..=10.0)
-                        .max_decimals(3),
-                )
-                .on_hover_text("Arrow head radius in meters, independent of length.");
+                let resp = ui
+                    .add(
+                        egui::DragValue::new(&mut val)
+                            .speed(0.005)
+                            .range(0.001..=10.0)
+                            .max_decimals(3),
+                    )
+                    .on_hover_text("Arrow head radius in meters, independent of length.");
                 if resp.changed() {
                     scene.set_head_scale_override(id, Some(val));
                 }

@@ -99,7 +99,9 @@ impl MockInjector {
 
         // 10x10 occupancy grid at the origin (centered on -X side).
         // FASTVIZ_MOCK_MAP=N makes it an NxN map at 5 cm (profiling).
-        let big: Option<u32> = std::env::var("FASTVIZ_MOCK_MAP").ok().and_then(|v| v.parse().ok());
+        let big: Option<u32> = std::env::var("FASTVIZ_MOCK_MAP")
+            .ok()
+            .and_then(|v| v.parse().ok());
         let cols = big.unwrap_or(10);
         let rows = big.unwrap_or(10);
         let cell = if big.is_some() { 0.05 } else { 0.5 };
@@ -108,7 +110,11 @@ impl MockInjector {
             SceneEntity::new(
                 ID_OCCUPANCY,
                 ScenePrimitive::Grid(Grid {
-                    origin: if big.is_some() { Vec2::splat(-(cols as f32) * cell * 0.5) } else { Vec2::new(-3.5, -1.0) },
+                    origin: if big.is_some() {
+                        Vec2::splat(-(cols as f32) * cell * 0.5)
+                    } else {
+                        Vec2::new(-3.5, -1.0)
+                    },
                     cell_size: cell,
                     cols,
                     rows,
@@ -177,7 +183,10 @@ impl MockInjector {
 
         // A dense PoseArray-style cluster of arrows.
         // FASTVIZ_MOCK_ARROWS=K overrides the arrow count (profiling).
-        let n_arrows: usize = std::env::var("FASTVIZ_MOCK_ARROWS").ok().and_then(|v| v.parse().ok()).unwrap_or(36);
+        let n_arrows: usize = std::env::var("FASTVIZ_MOCK_ARROWS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(36);
         let mut arrows = Vec::with_capacity(n_arrows);
         for i in 0..n_arrows {
             let theta = (i as f32 / n_arrows as f32) * TAU;
@@ -211,9 +220,9 @@ fn pseudo_random_cells(cols: u32, rows: u32, seed: u32) -> Vec<u8> {
         s ^= s << 5;
         let r = s % 16;
         out.push(match r {
-            0 => 100,           // occupied
-            1..=3 => 255,       // unknown (-1 in OccupancyGrid -> 255 byte)
-            _ => 0,             // free
+            0 => 100,     // occupied
+            1..=3 => 255, // unknown (-1 in OccupancyGrid -> 255 byte)
+            _ => 0,       // free
         });
     }
     out
@@ -244,12 +253,30 @@ fn cube_mesh(size: f32) -> (Vec<Vertex>, Vec<u32>) {
     let s = size * 0.5;
     let faces = [
         // (normal, four corner positions)
-        ([0.0, 0.0, 1.0], [[-s, -s, s], [s, -s, s], [s, s, s], [-s, s, s]]),
-        ([0.0, 0.0, -1.0], [[s, -s, -s], [-s, -s, -s], [-s, s, -s], [s, s, -s]]),
-        ([1.0, 0.0, 0.0], [[s, -s, s], [s, -s, -s], [s, s, -s], [s, s, s]]),
-        ([-1.0, 0.0, 0.0], [[-s, -s, -s], [-s, -s, s], [-s, s, s], [-s, s, -s]]),
-        ([0.0, 1.0, 0.0], [[-s, s, s], [s, s, s], [s, s, -s], [-s, s, -s]]),
-        ([0.0, -1.0, 0.0], [[-s, -s, -s], [s, -s, -s], [s, -s, s], [-s, -s, s]]),
+        (
+            [0.0, 0.0, 1.0],
+            [[-s, -s, s], [s, -s, s], [s, s, s], [-s, s, s]],
+        ),
+        (
+            [0.0, 0.0, -1.0],
+            [[s, -s, -s], [-s, -s, -s], [-s, s, -s], [s, s, -s]],
+        ),
+        (
+            [1.0, 0.0, 0.0],
+            [[s, -s, s], [s, -s, -s], [s, s, -s], [s, s, s]],
+        ),
+        (
+            [-1.0, 0.0, 0.0],
+            [[-s, -s, -s], [-s, -s, s], [-s, s, s], [-s, s, -s]],
+        ),
+        (
+            [0.0, 1.0, 0.0],
+            [[-s, s, s], [s, s, s], [s, s, -s], [-s, s, -s]],
+        ),
+        (
+            [0.0, -1.0, 0.0],
+            [[-s, -s, -s], [s, -s, -s], [s, -s, s], [-s, -s, s]],
+        ),
     ];
     let mut verts: Vec<Vertex> = Vec::with_capacity(24);
     let mut idx: Vec<u32> = Vec::with_capacity(36);

@@ -33,7 +33,12 @@ impl Color {
     /// Format as `#RRGGBB`. Alpha is dropped (UI only exposes RGB).
     pub fn to_hex(self) -> String {
         let clamp = |v: f32| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
-        format!("#{:02X}{:02X}{:02X}", clamp(self.r), clamp(self.g), clamp(self.b))
+        format!(
+            "#{:02X}{:02X}{:02X}",
+            clamp(self.r),
+            clamp(self.g),
+            clamp(self.b)
+        )
     }
 
     /// Parse `#RRGGBB`, `RRGGBB`, `#RGB`, or `RGB`. Returns `None` on any
@@ -56,7 +61,11 @@ impl Color {
             }
             _ => return None,
         };
-        Some(Color::rgb(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0))
+        Some(Color::rgb(
+            r as f32 / 255.0,
+            g as f32 / 255.0,
+            b as f32 / 255.0,
+        ))
     }
 }
 

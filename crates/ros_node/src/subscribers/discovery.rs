@@ -101,7 +101,14 @@ pub fn bootstrap(
     if cfg.map_topic == WILDCARD {
         log::warn!("wildcard map topics aren't supported in M0.5; skipping");
     } else {
-        occupancy::spawn(node, spawner, scene.clone(), tf.clone(), cfg, reg.cancel_set())?;
+        occupancy::spawn(
+            node,
+            spawner,
+            scene.clone(),
+            tf.clone(),
+            cfg,
+            reg.cancel_set(),
+        )?;
         reg.map_spawned = true;
         reg.map_topic = Some(cfg.map_topic.clone());
     }
@@ -124,7 +131,16 @@ pub fn bootstrap(
         spawn_path(node, spawner, &scene, &tf, cfg, &mut reg, topic)?;
     }
     for topic in cfg.scan_topics.iter().filter(|t| t.as_str() != WILDCARD) {
-        spawn_scan(node, spawner, &scene, &tf, &tf_refresh, cfg, &mut reg, topic)?;
+        spawn_scan(
+            node,
+            spawner,
+            &scene,
+            &tf,
+            &tf_refresh,
+            cfg,
+            &mut reg,
+            topic,
+        )?;
     }
     for topic in cfg.point_topics.iter().filter(|t| t.as_str() != WILDCARD) {
         spawn_pointcloud(
@@ -140,14 +156,32 @@ pub fn bootstrap(
         )?;
     }
     for topic in cfg.marker_topics.iter().filter(|t| t.as_str() != WILDCARD) {
-        spawn_marker(node, spawner, &scene, &tf, &tf_refresh, cfg, &mut reg, topic)?;
+        spawn_marker(
+            node,
+            spawner,
+            &scene,
+            &tf,
+            &tf_refresh,
+            cfg,
+            &mut reg,
+            topic,
+        )?;
     }
     for topic in cfg
         .marker_array_topics
         .iter()
         .filter(|t| t.as_str() != WILDCARD)
     {
-        spawn_marker_array(node, spawner, &scene, &tf, &tf_refresh, cfg, &mut reg, topic)?;
+        spawn_marker_array(
+            node,
+            spawner,
+            &scene,
+            &tf,
+            &tf_refresh,
+            cfg,
+            &mut reg,
+            topic,
+        )?;
     }
 
     if has_wildcard(cfg) {
@@ -204,15 +238,9 @@ pub fn tick(
                 spawn_path(node, spawner, scene, tf, cfg, reg, topic)?;
             } else if scan_wild && ty == laserscan::MSG_TYPE && !reg.scans.contains_key(topic) {
                 spawn_scan(node, spawner, scene, tf, tf_refresh, cfg, reg, topic)?;
-            } else if point_wild
-                && ty == pointcloud::MSG_TYPE
-                && !reg.points.contains_key(topic)
-            {
+            } else if point_wild && ty == pointcloud::MSG_TYPE && !reg.points.contains_key(topic) {
                 spawn_pointcloud(node, spawner, scene, tf, tf_refresh, cfg, reg, stats, topic)?;
-            } else if marker_wild
-                && ty == marker::MARKER_TYPE
-                && !reg.markers.contains_key(topic)
-            {
+            } else if marker_wild && ty == marker::MARKER_TYPE && !reg.markers.contains_key(topic) {
                 spawn_marker(node, spawner, scene, tf, tf_refresh, cfg, reg, topic)?;
             } else if marker_array_wild
                 && ty == marker::ARRAY_TYPE
@@ -547,4 +575,3 @@ fn spawn_marker_array(
     reg.marker_arrays.insert(topic.to_string(), idx);
     Ok(())
 }
-

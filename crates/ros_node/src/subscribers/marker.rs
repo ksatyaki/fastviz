@@ -401,7 +401,11 @@ fn process_marker_batch(
 /// Construct the `ScenePrimitive` for a marker, returning `None` if the type
 /// is unsupported (with a one-time warning per topic+type). Takes the already-
 /// held topic-state lock so we don't drop and re-acquire it mid-batch.
-fn build_primitive_locked(m: &Marker, topic: &str, state: &mut TopicState) -> Option<ScenePrimitive> {
+fn build_primitive_locked(
+    m: &Marker,
+    topic: &str,
+    state: &mut TopicState,
+) -> Option<ScenePrimitive> {
     let color = ros_color(&m.color);
     let sx = m.scale.x as f32;
     let sy = m.scale.y as f32;
@@ -409,11 +413,11 @@ fn build_primitive_locked(m: &Marker, topic: &str, state: &mut TopicState) -> Op
 
     match m.type_ {
         T_ARROW => Some(build_arrow(m, color, sx, sy, sz)),
-        T_CUBE => Some(mesh_primitive(box_mesh(sx.max(1e-4), sy.max(1e-4), sz.max(1e-4)), color)),
-        T_SPHERE => Some(mesh_primitive(
-            sphere_uniform(sx, sy, sz, 16, 16),
+        T_CUBE => Some(mesh_primitive(
+            box_mesh(sx.max(1e-4), sy.max(1e-4), sz.max(1e-4)),
             color,
         )),
+        T_SPHERE => Some(mesh_primitive(sphere_uniform(sx, sy, sz, 16, 16), color)),
         T_CYLINDER => {
             // RViz: x = diameter (x and y are equal), z = height.
             let radius = sx.max(sy).max(1e-4) * 0.5;
@@ -543,8 +547,16 @@ fn build_arrow(m: &Marker, color: Color, sx: f32, sy: f32, sz: f32) -> ScenePrim
     // (Both points are expressed in the marker's frame; `pose` is then applied
     // on top via the entity transform — same as RViz.)
     if m.points.len() >= 2 {
-        let a = Vec3::new(m.points[0].x as f32, m.points[0].y as f32, m.points[0].z as f32);
-        let b = Vec3::new(m.points[1].x as f32, m.points[1].y as f32, m.points[1].z as f32);
+        let a = Vec3::new(
+            m.points[0].x as f32,
+            m.points[0].y as f32,
+            m.points[0].z as f32,
+        );
+        let b = Vec3::new(
+            m.points[1].x as f32,
+            m.points[1].y as f32,
+            m.points[1].z as f32,
+        );
         let dir = (b - a).try_normalize().unwrap_or(Vec3::X);
         let length = (b - a).length().max(1e-4);
         return ScenePrimitive::Arrows(vec![Arrow {
@@ -598,7 +610,9 @@ fn sphere_uniform(sx: f32, sy: f32, sz: f32, rings: u32, segments: u32) -> (Vec<
         v.normal[0] *= inv[0];
         v.normal[1] *= inv[1];
         v.normal[2] *= inv[2];
-        let len = (v.normal[0] * v.normal[0] + v.normal[1] * v.normal[1] + v.normal[2] * v.normal[2]).sqrt();
+        let len =
+            (v.normal[0] * v.normal[0] + v.normal[1] * v.normal[1] + v.normal[2] * v.normal[2])
+                .sqrt();
         if len > 1e-6 {
             v.normal[0] /= len;
             v.normal[1] /= len;
@@ -633,6 +647,10 @@ fn pose_to_mat4(p: &r2r::geometry_msgs::msg::Pose) -> Mat4 {
     } else {
         Quat::from_xyzw(qx, qy, qz, qw).normalize()
     };
-    let t = Vec3::new(p.position.x as f32, p.position.y as f32, p.position.z as f32);
+    let t = Vec3::new(
+        p.position.x as f32,
+        p.position.y as f32,
+        p.position.z as f32,
+    );
     Mat4::from_rotation_translation(rot, t)
 }

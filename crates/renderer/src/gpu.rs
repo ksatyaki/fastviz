@@ -130,8 +130,7 @@ impl GpuContext {
             surface_config.present_mode
         );
 
-        let depth_view =
-            create_depth_view(&device, width.max(1), height.max(1), sample_count);
+        let depth_view = create_depth_view(&device, width.max(1), height.max(1), sample_count);
         let msaa_view = create_msaa_view(
             &device,
             width.max(1),

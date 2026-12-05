@@ -70,7 +70,11 @@ pub struct Vertex {
 
 impl Vertex {
     pub const fn new(position: [f32; 3], normal: [f32; 3], uv: [f32; 2]) -> Self {
-        Vertex { position, normal, uv }
+        Vertex {
+            position,
+            normal,
+            uv,
+        }
     }
 }
 
@@ -100,8 +104,8 @@ pub struct Mesh {
 
 impl Mesh {
     pub fn geometry_hash(&self) -> u64 {
-        use std::hash::{Hash, Hasher};
         use std::collections::hash_map::DefaultHasher;
+        use std::hash::{Hash, Hasher};
         let mut hasher = DefaultHasher::new();
         bytemuck::cast_slice::<_, u8>(&self.vertices).hash(&mut hasher);
         bytemuck::cast_slice::<_, u8>(&self.indices).hash(&mut hasher);

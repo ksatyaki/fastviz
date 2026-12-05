@@ -11,9 +11,7 @@ use scene::SceneGraph;
 
 use crate::camera::{CameraGpu, OrbitCamera};
 use crate::gpu::GpuContext;
-use crate::passes::{
-    ArrowPass, LinePass, MeshPass, OccupancyPass, PointPass, ReferenceGridPass,
-};
+use crate::passes::{ArrowPass, LinePass, MeshPass, OccupancyPass, PointPass, ReferenceGridPass};
 
 /// Per-frame timing for HUD display.
 #[derive(Copy, Clone, Default, Debug)]
@@ -118,14 +116,15 @@ impl Renderer {
             self.stats.smoothed_frame_seconds = dt;
         } else {
             let alpha = dt / (FRAME_TIME_LOWPASS_TAU + dt);
-            self.stats.smoothed_frame_seconds =
-                self.stats.smoothed_frame_seconds + alpha * (dt - self.stats.smoothed_frame_seconds);
+            self.stats.smoothed_frame_seconds = self.stats.smoothed_frame_seconds
+                + alpha * (dt - self.stats.smoothed_frame_seconds);
         }
         self.stats.frame_index = self.stats.frame_index.wrapping_add(1);
 
         // Camera uniform.
         let aspect = self.gpu.aspect();
-        self.camera_gpu.upload(&self.gpu.queue, &self.camera, aspect);
+        self.camera_gpu
+            .upload(&self.gpu.queue, &self.camera, aspect);
 
         // Pass prepare: the only part that reads the scene.
         self.prof.start();
@@ -146,12 +145,12 @@ impl Renderer {
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
 
-        let mut encoder =
-            self.gpu
-                .device
-                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                    label: Some("frame-encoder"),
-                });
+        let mut encoder = self
+            .gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("frame-encoder"),
+            });
 
         {
             // With MSAA, the 3D pass renders into the multisampled target and
@@ -201,7 +200,8 @@ impl Renderer {
 
             self.occupancy.draw(&mut rpass, &self.camera_gpu.bind_group);
             self.mesh.draw(&mut rpass, &self.camera_gpu.bind_group);
-            self.reference_grid.draw(&mut rpass, &self.camera_gpu.bind_group);
+            self.reference_grid
+                .draw(&mut rpass, &self.camera_gpu.bind_group);
             self.line.draw(&mut rpass, &self.camera_gpu.bind_group);
             self.arrow.draw(&mut rpass, &self.camera_gpu.bind_group);
             self.point.draw(&mut rpass, &self.camera_gpu.bind_group);

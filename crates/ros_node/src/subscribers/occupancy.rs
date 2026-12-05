@@ -177,9 +177,14 @@ fn spawn_grid(
                 }
                 last_content = Some(content);
 
-                if let Some(entity) =
-                    build_entity(&msg, &tf, &reference_frame, entity_id, colormap.clone(), &label)
-                {
+                if let Some(entity) = build_entity(
+                    &msg,
+                    &tf,
+                    &reference_frame,
+                    entity_id,
+                    colormap.clone(),
+                    &label,
+                ) {
                     scene.write().upsert(entity);
                 }
             }
@@ -246,11 +251,7 @@ fn build_entity(
 }
 
 /// `entity.transform` for a map message: places the renderer's unit quad.
-fn grid_transform(
-    msg: &nav_msgs::msg::OccupancyGrid,
-    tf: &TfTree,
-    reference_frame: &str,
-) -> Mat4 {
+fn grid_transform(msg: &nav_msgs::msg::OccupancyGrid, tf: &TfTree, reference_frame: &str) -> Mat4 {
     // Pose of the grid's local frame inside header.frame_id (info.origin).
     let p = &msg.info.origin.position;
     let q = &msg.info.origin.orientation;

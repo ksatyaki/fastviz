@@ -57,9 +57,7 @@ impl OccupancyPass {
         let device = &gpu.device;
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("occupancy-shader"),
-            source: wgpu::ShaderSource::Wgsl(
-                include_str!("../../shaders/occupancy.wgsl").into(),
-            ),
+            source: wgpu::ShaderSource::Wgsl(include_str!("../../shaders/occupancy.wgsl").into()),
         });
 
         let bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -148,10 +146,22 @@ impl OccupancyPass {
 
         // A unit quad in XZ plane, centered at origin, side length 1.
         let verts = [
-            QuadVertex { pos: [-0.5, 0.0, -0.5], uv: [0.0, 0.0] },
-            QuadVertex { pos: [ 0.5, 0.0, -0.5], uv: [1.0, 0.0] },
-            QuadVertex { pos: [ 0.5, 0.0,  0.5], uv: [1.0, 1.0] },
-            QuadVertex { pos: [-0.5, 0.0,  0.5], uv: [0.0, 1.0] },
+            QuadVertex {
+                pos: [-0.5, 0.0, -0.5],
+                uv: [0.0, 0.0],
+            },
+            QuadVertex {
+                pos: [0.5, 0.0, -0.5],
+                uv: [1.0, 0.0],
+            },
+            QuadVertex {
+                pos: [0.5, 0.0, 0.5],
+                uv: [1.0, 1.0],
+            },
+            QuadVertex {
+                pos: [-0.5, 0.0, 0.5],
+                uv: [0.0, 1.0],
+            },
         ];
         let idx: [u32; 6] = [0, 1, 2, 0, 2, 3];
 
@@ -167,8 +177,10 @@ impl OccupancyPass {
             usage: wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        gpu.queue.write_buffer(&quad_vb, 0, bytemuck::cast_slice(&verts));
-        gpu.queue.write_buffer(&quad_ib, 0, bytemuck::cast_slice(&idx));
+        gpu.queue
+            .write_buffer(&quad_vb, 0, bytemuck::cast_slice(&verts));
+        gpu.queue
+            .write_buffer(&quad_ib, 0, bytemuck::cast_slice(&idx));
 
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("occupancy-sampler"),
@@ -197,7 +209,9 @@ impl OccupancyPass {
         self.draw_list.clear();
 
         for entity in scene.entities.values() {
-            let ScenePrimitive::Grid(grid) = &entity.primitive else { continue };
+            let ScenePrimitive::Grid(grid) = &entity.primitive else {
+                continue;
+            };
             self.seen.insert(entity.id);
             if entity.visible {
                 self.draw_list.push(entity.id);
@@ -250,11 +264,8 @@ impl OccupancyPass {
             // grid in world space. Grid.origin is the *center* of the grid in XZ.
             let width = grid.cols as f32 * grid.cell_size;
             let height = grid.rows as f32 * grid.cell_size;
-            let translate = glam::Mat4::from_translation(glam::Vec3::new(
-                grid.origin.x,
-                0.0,
-                grid.origin.y,
-            ));
+            let translate =
+                glam::Mat4::from_translation(glam::Vec3::new(grid.origin.x, 0.0, grid.origin.y));
             let scale = glam::Mat4::from_scale(glam::Vec3::new(width, 1.0, height));
             let local = translate * scale;
             let model = entity.transform * local;

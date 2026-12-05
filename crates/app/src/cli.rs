@@ -58,7 +58,10 @@ impl Args {
                     }
                 }
                 "--width" => {
-                    args.width = iter.next().and_then(|s| s.parse().ok()).unwrap_or(args.width);
+                    args.width = iter
+                        .next()
+                        .and_then(|s| s.parse().ok())
+                        .unwrap_or(args.width);
                 }
                 "--height" => {
                     args.height = iter

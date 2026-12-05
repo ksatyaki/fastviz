@@ -132,8 +132,8 @@ pub fn spawn_pose_array_topic(
                     continue;
                 }
                 last = Some(arrows.clone());
-                let entity = SceneEntity::new(id, ScenePrimitive::Arrows(arrows))
-                    .with_label(topic.clone());
+                let entity =
+                    SceneEntity::new(id, ScenePrimitive::Arrows(arrows)).with_label(topic.clone());
                 scene.write().upsert(entity);
             }
         })

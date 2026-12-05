@@ -57,10 +57,8 @@ impl OrbitCamera {
     pub fn orbit(&mut self, dx: f32, dy: f32) {
         let sensitivity = 0.005;
         self.yaw -= dx * sensitivity;
-        self.pitch = (self.pitch + dy * sensitivity).clamp(
-            -89_f32.to_radians(),
-            89_f32.to_radians(),
-        );
+        self.pitch =
+            (self.pitch + dy * sensitivity).clamp(-89_f32.to_radians(), 89_f32.to_radians());
     }
 
     /// Pan the target in the plane perpendicular to the view direction.
@@ -140,7 +138,9 @@ mod tests {
         // Default camera targets the origin, which lies on y = 0; the screen
         // center ray must hit there.
         let cam = OrbitCamera::default();
-        let hit = cam.ground_ray_hit(Vec2::ZERO, 16.0 / 9.0).expect("center hit");
+        let hit = cam
+            .ground_ray_hit(Vec2::ZERO, 16.0 / 9.0)
+            .expect("center hit");
         assert!(hit.distance(Vec3::ZERO) < 1e-3, "hit = {hit:?}");
     }
 
@@ -197,20 +197,19 @@ impl CameraGpu {
             mapped_at_creation: false,
         });
 
-        let bind_group_layout =
-            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("camera-bgl"),
-                entries: &[wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                }],
-            });
+        let bind_group_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("camera-bgl"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            }],
+        });
 
         let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("camera-bg"),

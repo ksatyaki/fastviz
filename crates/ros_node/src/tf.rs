@@ -160,8 +160,10 @@ impl TfTree {
     /// just *that* something's wrong.
     pub fn diagnose_lookup(&self, target: &str, source: &str) -> String {
         let frames = self.frames.read();
-        let src_present = frames.contains_key(source) || frames.values().any(|e| e.parent == source);
-        let tgt_present = frames.contains_key(target) || frames.values().any(|e| e.parent == target);
+        let src_present =
+            frames.contains_key(source) || frames.values().any(|e| e.parent == source);
+        let tgt_present =
+            frames.contains_key(target) || frames.values().any(|e| e.parent == target);
         if !src_present && !tgt_present {
             return format!(
                 "neither '{source}' nor '{target}' appears in the TF tree ({} frames known)",
@@ -189,8 +191,7 @@ impl TfTree {
 }
 
 fn apply(frames: &mut HashMap<String, TransformEntry>, ts: &TransformStamped) {
-    let stamp_ns =
-        (ts.header.stamp.sec as i64) * 1_000_000_000 + (ts.header.stamp.nanosec as i64);
+    let stamp_ns = (ts.header.stamp.sec as i64) * 1_000_000_000 + (ts.header.stamp.nanosec as i64);
     let t = &ts.transform.translation;
     let r = &ts.transform.rotation;
     let sample = TfSample {
@@ -353,8 +354,14 @@ mod tests {
         // Expect: lookup(map, base) translates by (1, 2, 0).
         {
             let mut f = tf.frames.write();
-            f.insert("odom".into(), translation_entry("map", Vec3::new(1.0, 0.0, 0.0)));
-            f.insert("base".into(), translation_entry("odom", Vec3::new(0.0, 2.0, 0.0)));
+            f.insert(
+                "odom".into(),
+                translation_entry("map", Vec3::new(1.0, 0.0, 0.0)),
+            );
+            f.insert(
+                "base".into(),
+                translation_entry("odom", Vec3::new(0.0, 2.0, 0.0)),
+            );
         }
         let m = tf.lookup("map", "base").expect("path exists");
         let p = m.transform_point3(Vec3::ZERO);
@@ -366,7 +373,10 @@ mod tests {
         let tf = TfTree::new();
         {
             let mut f = tf.frames.write();
-            f.insert("odom".into(), translation_entry("map", Vec3::new(1.0, 0.0, 0.0)));
+            f.insert(
+                "odom".into(),
+                translation_entry("map", Vec3::new(1.0, 0.0, 0.0)),
+            );
         }
         // base point (0,0,0) in odom → (1,0,0) in map; map_T_odom = +x.
         // odom_T_map = -x.
@@ -454,8 +464,7 @@ mod tests {
         let q1 = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2); // 90° about Z
         {
             let mut f = tf.frames.write();
-            let mut e =
-                TransformEntry::from_sample("map".into(), sample(0, q0, Vec3::ZERO));
+            let mut e = TransformEntry::from_sample("map".into(), sample(0, q0, Vec3::ZERO));
             push_sample(&mut e.history, sample(2_000, q1, Vec3::ZERO));
             f.insert("base".into(), e);
         }

@@ -67,8 +67,7 @@ impl RosNode {
         let (tx, rx) = bounded::<()>(1);
         let stats = Arc::new(RosStats::default());
         let stats_thread = stats.clone();
-        let tf_axis_length =
-            Arc::new(AtomicU32::new(DEFAULT_AXIS_LENGTH_M.to_bits()));
+        let tf_axis_length = Arc::new(AtomicU32::new(DEFAULT_AXIS_LENGTH_M.to_bits()));
         let tf_axis_length_thread = tf_axis_length.clone();
         let topics: TopicsSnapshot = Arc::new(RwLock::new(Vec::new()));
         let topics_thread = topics.clone();
@@ -361,8 +360,7 @@ fn run(
                     ) {
                         log::warn!("discovery tick failed: {e:#}");
                     }
-                    let mut list: Vec<(String, Vec<String>)> =
-                        snapshot.into_iter().collect();
+                    let mut list: Vec<(String, Vec<String>)> = snapshot.into_iter().collect();
                     list.sort_by(|a, b| a.0.cmp(&b.0));
                     *topics.write() = list;
                 }
@@ -413,17 +411,13 @@ fn purge_topic_entities(scene: &SceneHandle, topic: &str) {
         .entities
         .iter()
         .filter(|(id, e)| {
-            let in_tf = id.0 >= TF_FRAME_BASE
-                && id.0 < TF_FRAME_BASE.saturating_add(TF_FRAME_CAPACITY);
-            let in_urdf =
-                id.0 >= URDF_LINK_BASE && id.0 < URDF_LINK_BASE.saturating_add(1_000_000);
+            let in_tf =
+                id.0 >= TF_FRAME_BASE && id.0 < TF_FRAME_BASE.saturating_add(TF_FRAME_CAPACITY);
+            let in_urdf = id.0 >= URDF_LINK_BASE && id.0 < URDF_LINK_BASE.saturating_add(1_000_000);
             if in_tf || in_urdf {
                 return false;
             }
-            e.label
-                .as_deref()
-                .and_then(|l| l.split_whitespace().next())
-                == Some(topic)
+            e.label.as_deref().and_then(|l| l.split_whitespace().next()) == Some(topic)
         })
         .map(|(id, _)| *id)
         .collect();
@@ -459,12 +453,7 @@ fn init_urdf(
     // registry so late /tf hops repair its pose.
     {
         let m = model.lock();
-        subscribers::jointstate::push_link_transforms(
-            scene,
-            tf_tree,
-            &cfg.reference_frame,
-            &m,
-        );
+        subscribers::jointstate::push_link_transforms(scene, tf_tree, &cfg.reference_frame, &m);
         subscribers::jointstate::register_link_transforms(tf_refresh, &m);
     }
     subscribers::jointstate::spawn_topic(
@@ -509,10 +498,7 @@ fn spawn_urdf_topic_subscriber(
             while let Some(msg) = sub.next().await {
                 let mut slot = pending.lock();
                 if slot.is_none() {
-                    log::info!(
-                        "{topic_owned}: received URDF ({} bytes)",
-                        msg.data.len()
-                    );
+                    log::info!("{topic_owned}: received URDF ({} bytes)", msg.data.len());
                 }
                 *slot = Some(msg.data);
             }

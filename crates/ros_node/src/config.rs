@@ -308,7 +308,9 @@ impl RosConfig {
         } else {
             &self.pose_topic_style
         };
-        map.get(topic).cloned().unwrap_or_else(|| self.arrow.clone())
+        map.get(topic)
+            .cloned()
+            .unwrap_or_else(|| self.arrow.clone())
     }
 
     /// Per-topic path style, falling back to the category default `path_style`.

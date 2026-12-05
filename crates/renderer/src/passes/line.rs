@@ -2,7 +2,7 @@
 //! scene graph as instanced quads to support configurable line thickness.
 
 use glam::{Vec3, Vec4};
-use scene::{Color, SceneGraph, ScenePrimitive, PrimKind};
+use scene::{Color, PrimKind, SceneGraph, ScenePrimitive};
 use std::mem::size_of;
 
 use crate::gpu::{GpuContext, DEPTH_FORMAT};
@@ -107,10 +107,18 @@ impl LinePass {
         });
 
         let quad_verts = [
-            QuadVertex { position: [0.0, -0.5] },
-            QuadVertex { position: [1.0, -0.5] },
-            QuadVertex { position: [0.0,  0.5] },
-            QuadVertex { position: [1.0,  0.5] },
+            QuadVertex {
+                position: [0.0, -0.5],
+            },
+            QuadVertex {
+                position: [1.0, -0.5],
+            },
+            QuadVertex {
+                position: [0.0, 0.5],
+            },
+            QuadVertex {
+                position: [1.0, 0.5],
+            },
         ];
         let quad_indices: [u32; 6] = [0, 1, 2, 2, 1, 3];
 
@@ -120,7 +128,8 @@ impl LinePass {
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        gpu.queue.write_buffer(&quad_vertex_buffer, 0, bytemuck::cast_slice(&quad_verts));
+        gpu.queue
+            .write_buffer(&quad_vertex_buffer, 0, bytemuck::cast_slice(&quad_verts));
 
         let quad_index_buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("line-quad-ib"),
@@ -128,7 +137,8 @@ impl LinePass {
             usage: wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        gpu.queue.write_buffer(&quad_index_buffer, 0, bytemuck::cast_slice(&quad_indices));
+        gpu.queue
+            .write_buffer(&quad_index_buffer, 0, bytemuck::cast_slice(&quad_indices));
 
         let initial_capacity = 4096;
         let instance_buffer = device.create_buffer(&wgpu::BufferDescriptor {
@@ -186,7 +196,11 @@ impl LinePass {
                     }
                 }
                 ScenePrimitive::Frame(f) => {
-                    push_frame_axes(&mut self.instances, entity.transform * f.transform, f.axis_length);
+                    push_frame_axes(
+                        &mut self.instances,
+                        entity.transform * f.transform,
+                        f.axis_length,
+                    );
                 }
                 _ => {}
             }
@@ -207,15 +221,14 @@ impl LinePass {
             });
         }
 
-        gpu.queue
-            .write_buffer(&self.instance_buffer, 0, bytemuck::cast_slice(&self.instances));
+        gpu.queue.write_buffer(
+            &self.instance_buffer,
+            0,
+            bytemuck::cast_slice(&self.instances),
+        );
     }
 
-    pub fn draw<'a>(
-        &'a self,
-        rpass: &mut wgpu::RenderPass<'a>,
-        camera_bg: &'a wgpu::BindGroup,
-    ) {
+    pub fn draw<'a>(&'a self, rpass: &mut wgpu::RenderPass<'a>, camera_bg: &'a wgpu::BindGroup) {
         if self.instance_count == 0 {
             return;
         }
@@ -246,7 +259,22 @@ fn push_frame_axes(out: &mut Vec<LineInstance>, transform: glam::Mat4, length: f
     // Default thickness for frames could be something like 0.01 * length or a fixed value.
     let thickness = (length * 0.05).clamp(0.005, 0.05);
 
-    out.push(LineInstance { start: origin.into(), end: x.into(), color: red, thickness });
-    out.push(LineInstance { start: origin.into(), end: y.into(), color: green, thickness });
-    out.push(LineInstance { start: origin.into(), end: z.into(), color: blue, thickness });
+    out.push(LineInstance {
+        start: origin.into(),
+        end: x.into(),
+        color: red,
+        thickness,
+    });
+    out.push(LineInstance {
+        start: origin.into(),
+        end: y.into(),
+        color: green,
+        thickness,
+    });
+    out.push(LineInstance {
+        start: origin.into(),
+        end: z.into(),
+        color: blue,
+        thickness,
+    });
 }

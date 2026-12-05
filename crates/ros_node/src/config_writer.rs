@@ -383,10 +383,7 @@ pub fn to_toml_full(
         out.push_str("[[ui.group]]\n");
         out.push_str(&format!("name = {}\n", toml_string(&g.name)));
         if !g.topics.is_empty() {
-            out.push_str(&format!(
-                "topics = [{}]\n",
-                toml_string_list(&g.topics)
-            ));
+            out.push_str(&format!("topics = [{}]\n", toml_string_list(&g.topics)));
         }
         if g.urdf {
             out.push_str("urdf = true\n");
@@ -406,10 +403,7 @@ pub fn to_toml_full(
 /// Look up the first entity in `scene` whose label-token matches one of
 /// `topics` and return its (color, scale). Used to bake the live-view style
 /// into per-kind TOML sections.
-fn first_color_scale(
-    topics: &[String],
-    scene: &SceneGraph,
-) -> Option<(scene::Color, Option<f32>)> {
+fn first_color_scale(topics: &[String], scene: &SceneGraph) -> Option<(scene::Color, Option<f32>)> {
     for t in topics {
         for entity in scene.entities.values() {
             let label_token = entity
@@ -494,12 +488,7 @@ mod tests {
     fn snap(items: &[(&str, &[&str])]) -> Vec<(String, Vec<String>)> {
         items
             .iter()
-            .map(|(t, tys)| {
-                (
-                    t.to_string(),
-                    tys.iter().map(|s| s.to_string()).collect(),
-                )
-            })
+            .map(|(t, tys)| (t.to_string(), tys.iter().map(|s| s.to_string()).collect()))
             .collect()
     }
 
@@ -629,15 +618,7 @@ mod tests {
             scene::Color::rgb(1.0, 0.0, 0.0),
             0.05,
         ));
-        let out = to_toml_full(
-            &s,
-            &["/plan".to_string()],
-            "map",
-            &scene,
-            0.3,
-            &[],
-            None,
-        );
+        let out = to_toml_full(&s, &["/plan".to_string()], "map", &scene, 0.3, &[], None);
         assert!(!out.contains("[paths.style."));
     }
 }

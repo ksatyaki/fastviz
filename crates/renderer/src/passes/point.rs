@@ -9,7 +9,7 @@
 use std::mem::size_of;
 
 use bytemuck::{Pod, Zeroable};
-use scene::{SceneGraph, ScenePrimitive, PrimKind};
+use scene::{PrimKind, SceneGraph, ScenePrimitive};
 
 use crate::gpu::{GpuContext, DEPTH_FORMAT};
 
@@ -97,8 +97,7 @@ impl PointPass {
             }],
         });
 
-        let transform_min_binding =
-            std::num::NonZeroU64::new(size_of::<TransformUniform>() as u64);
+        let transform_min_binding = std::num::NonZeroU64::new(size_of::<TransformUniform>() as u64);
         let transform_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("point-transform-bgl"),
             entries: &[wgpu::BindGroupLayoutEntry {
@@ -182,9 +181,7 @@ impl PointPass {
             CornerVertex {
                 corner: [-1.0, 1.0],
             },
-            CornerVertex {
-                corner: [1.0, 1.0],
-            },
+            CornerVertex { corner: [1.0, 1.0] },
         ];
         let quad_vb = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("point-corner-vb"),
@@ -384,11 +381,7 @@ impl PointPass {
         }
     }
 
-    pub fn draw<'a>(
-        &'a self,
-        rpass: &mut wgpu::RenderPass<'a>,
-        camera_bg: &'a wgpu::BindGroup,
-    ) {
+    pub fn draw<'a>(&'a self, rpass: &mut wgpu::RenderPass<'a>, camera_bg: &'a wgpu::BindGroup) {
         if self.draws.is_empty() {
             return;
         }
@@ -399,7 +392,10 @@ impl PointPass {
         rpass.set_vertex_buffer(1, self.instance_buffer.slice(..));
         for d in &self.draws {
             rpass.set_bind_group(2, &self.transform_bg, &[d.transform_dyn_offset]);
-            rpass.draw(0..4, d.instance_offset..(d.instance_offset + d.instance_count));
+            rpass.draw(
+                0..4,
+                d.instance_offset..(d.instance_offset + d.instance_count),
+            );
         }
     }
 }

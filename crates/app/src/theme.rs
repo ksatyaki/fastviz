@@ -58,13 +58,13 @@ pub fn install_fonts(ctx: &egui::Context) {
     fonts
         .font_data
         .insert("pt_sans".to_owned(), FontData::from_static(SANS_REGULAR));
-    fonts.font_data.insert(
-        "pt_sans_bold".to_owned(),
-        FontData::from_static(SANS_BOLD),
-    );
     fonts
         .font_data
-        .insert("dejavu_sans".to_owned(), FontData::from_static(FALLBACK_SANS));
+        .insert("pt_sans_bold".to_owned(), FontData::from_static(SANS_BOLD));
+    fonts.font_data.insert(
+        "dejavu_sans".to_owned(),
+        FontData::from_static(FALLBACK_SANS),
+    );
     fonts
         .font_data
         .insert("plex_mono".to_owned(), FontData::from_static(MONO_REGULAR));
@@ -269,11 +269,21 @@ fn tune_spacing(style: &mut Style) {
 fn tune_text_styles(style: &mut Style) {
     use FontFamily::{Monospace, Proportional};
     let bold = FontFamily::Name("pt_sans_bold".into());
-    style.text_styles.insert(TextStyle::Small, FontId::new(11.0, Proportional.clone()));
-    style.text_styles.insert(TextStyle::Body, FontId::new(13.0, Proportional.clone()));
-    style.text_styles.insert(TextStyle::Button, FontId::new(13.0, Proportional.clone()));
-    style.text_styles.insert(TextStyle::Heading, FontId::new(17.0, bold));
-    style.text_styles.insert(TextStyle::Monospace, FontId::new(12.5, Monospace));
+    style
+        .text_styles
+        .insert(TextStyle::Small, FontId::new(11.0, Proportional.clone()));
+    style
+        .text_styles
+        .insert(TextStyle::Body, FontId::new(13.0, Proportional.clone()));
+    style
+        .text_styles
+        .insert(TextStyle::Button, FontId::new(13.0, Proportional.clone()));
+    style
+        .text_styles
+        .insert(TextStyle::Heading, FontId::new(17.0, bold));
+    style
+        .text_styles
+        .insert(TextStyle::Monospace, FontId::new(12.5, Monospace));
 }
 
 /// Accent color exposed for the rare site (e.g. brand mark) that wants to

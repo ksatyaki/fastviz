@@ -195,12 +195,16 @@ mod tests {
 
         // No TF yet → refresh leaves the entity's initial IDENTITY in place.
         reg.refresh(&tf, "odom", &scene);
-        assert_eq!(scene.read().entities[&EntityId(42)].transform, Mat4::IDENTITY);
+        assert_eq!(
+            scene.read().entities[&EntityId(42)].transform,
+            Mat4::IDENTITY
+        );
 
         // TF arrives: odom → laser with +1m on ROS x.
-        tf.frames
-            .write()
-            .insert("laser".into(), translation_entry("odom", Vec3::new(1.0, 0.0, 0.0)));
+        tf.frames.write().insert(
+            "laser".into(),
+            translation_entry("odom", Vec3::new(1.0, 0.0, 0.0)),
+        );
 
         reg.refresh(&tf, "odom", &scene);
         let t = scene.read().entities[&EntityId(42)].transform;

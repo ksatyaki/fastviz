@@ -307,7 +307,9 @@ impl ApplicationHandler for App {
         }
 
         let icon_bytes = include_bytes!("../../../icons/fastviz_round_f_64x64.png");
-        let icon_image = image::load_from_memory(icon_bytes).expect("Failed to load icon").into_rgba8();
+        let icon_image = image::load_from_memory(icon_bytes)
+            .expect("Failed to load icon")
+            .into_rgba8();
         let (width, height) = icon_image.dimensions();
         let icon = winit::window::Icon::from_rgba(icon_image.into_raw(), width, height).unwrap();
 
@@ -339,18 +341,15 @@ impl ApplicationHandler for App {
 
         let size = window.inner_size();
         #[cfg_attr(not(feature = "ros"), allow(unused_mut))]
-        let mut renderer = match pollster::block_on(Renderer::new(
-            window.clone(),
-            size.width,
-            size.height,
-        )) {
-            Ok(r) => r,
-            Err(e) => {
-                log::error!("renderer init failed: {e}");
-                event_loop.exit();
-                return;
-            }
-        };
+        let mut renderer =
+            match pollster::block_on(Renderer::new(window.clone(), size.width, size.height)) {
+                Ok(r) => r,
+                Err(e) => {
+                    log::error!("renderer init failed: {e}");
+                    event_loop.exit();
+                    return;
+                }
+            };
 
         let egui = EguiState::new(
             &window,
@@ -531,7 +530,13 @@ impl ApplicationHandler for App {
                             PoseToolKind::Estimate
                         };
                         if let Some(hit) = ctx.cursor_ground_hit() {
-                            ctx.pose_drag = Some((kind, PoseDrag { start: hit, current: hit }));
+                            ctx.pose_drag = Some((
+                                kind,
+                                PoseDrag {
+                                    start: hit,
+                                    current: hit,
+                                },
+                            ));
                             ctx.update_pose_preview();
                         }
                     } else if !pressed && ctx.pose_drag.is_some() {
@@ -1026,7 +1031,8 @@ impl AppContext {
         #[cfg(feature = "ros")]
         if self.publish.repeat {
             if let Some(t) = self.publish.last_publish {
-                let due = t + std::time::Duration::from_secs_f32(1.0 / self.publish.rate_hz.max(0.1));
+                let due =
+                    t + std::time::Duration::from_secs_f32(1.0 / self.publish.rate_hz.max(0.1));
                 self.next_ui_repaint = Some(self.next_ui_repaint.map_or(due, |x| x.min(due)));
             }
         }

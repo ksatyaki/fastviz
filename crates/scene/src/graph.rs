@@ -538,18 +538,34 @@ mod tests {
         // TF refresh) must NOT bump entity.revision, otherwise URDF geometry
         // gets re-uploaded to the GPU every frame.
         let mut g = SceneGraph::default();
-        g.upsert(SceneEntity::new(EntityId(11), ScenePrimitive::Points(vec![])));
+        g.upsert(SceneEntity::new(
+            EntityId(11),
+            ScenePrimitive::Points(vec![]),
+        ));
         let rev0 = g.entities[&EntityId(11)].revision;
 
         g.update_transform(EntityId(11), Mat4::from_translation(Vec3::X));
-        assert_eq!(g.entities[&EntityId(11)].revision, rev0, "transform update bumped revision");
+        assert_eq!(
+            g.entities[&EntityId(11)].revision,
+            rev0,
+            "transform update bumped revision"
+        );
 
         g.update_primitive(EntityId(11), ScenePrimitive::Points(vec![]));
-        assert!(g.entities[&EntityId(11)].revision > rev0, "update_primitive should bump");
+        assert!(
+            g.entities[&EntityId(11)].revision > rev0,
+            "update_primitive should bump"
+        );
 
         let rev1 = g.entities[&EntityId(11)].revision;
-        g.upsert(SceneEntity::new(EntityId(11), ScenePrimitive::Points(vec![])));
-        assert!(g.entities[&EntityId(11)].revision > rev1, "re-upsert should bump");
+        g.upsert(SceneEntity::new(
+            EntityId(11),
+            ScenePrimitive::Points(vec![]),
+        ));
+        assert!(
+            g.entities[&EntityId(11)].revision > rev1,
+            "re-upsert should bump"
+        );
     }
 
     #[test]
@@ -632,7 +648,11 @@ mod tests {
         ));
         match &g.entities[&EntityId(60)].primitive {
             ScenePrimitive::Arrows(a) => {
-                assert!((a[0].head_radius - 0.5).abs() < 1e-6, "head_radius={}", a[0].head_radius)
+                assert!(
+                    (a[0].head_radius - 0.5).abs() < 1e-6,
+                    "head_radius={}",
+                    a[0].head_radius
+                )
             }
             _ => unreachable!(),
         }
@@ -676,7 +696,10 @@ mod tests {
             head_radius: 0.2,
             color: Color::WHITE,
         };
-        g.upsert(SceneEntity::new(EntityId(1), ScenePrimitive::Arrows(vec![arrow])));
+        g.upsert(SceneEntity::new(
+            EntityId(1),
+            ScenePrimitive::Arrows(vec![arrow]),
+        ));
         g.upsert(SceneEntity::new(
             EntityId(2),
             ScenePrimitive::Frame(Frame {

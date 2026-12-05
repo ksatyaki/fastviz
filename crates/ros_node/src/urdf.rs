@@ -238,10 +238,7 @@ impl UrdfModel {
                 return scale * q + bias;
             }
             // Target may itself be a mimic — follow it.
-            let next = self
-                .joints_by_child
-                .values()
-                .find(|j| j.name == m.target);
+            let next = self.joints_by_child.values().find(|j| j.name == m.target);
             cur = match next {
                 Some(j) => j,
                 None => break,
@@ -270,7 +267,9 @@ fn find_root_link(robot: &Robot, parent_of: &HashMap<String, String>) -> Result<
         .collect();
     match candidates.as_slice() {
         [single] => Ok((*single).to_string()),
-        [] => Err(anyhow!("urdf has no root link (every link is a joint child)")),
+        [] => Err(anyhow!(
+            "urdf has no root link (every link is a joint child)"
+        )),
         many => {
             log::warn!(
                 "urdf has {} root-like links {:?}; using the first",
@@ -283,7 +282,11 @@ fn find_root_link(robot: &Robot, parent_of: &HashMap<String, String>) -> Result<
 }
 
 fn pose_to_mat4(pose: &urdf_rs::Pose) -> Mat4 {
-    let t = Vec3::new(pose.xyz.0[0] as f32, pose.xyz.0[1] as f32, pose.xyz.0[2] as f32);
+    let t = Vec3::new(
+        pose.xyz.0[0] as f32,
+        pose.xyz.0[1] as f32,
+        pose.xyz.0[2] as f32,
+    );
     let r = pose.rpy.0;
     // URDF rpy is rotation about FIXED axes — extrinsic X then Y then Z,
     // i.e. the resulting matrix is Rz(yaw) * Ry(pitch) * Rx(roll). glam's
@@ -291,12 +294,7 @@ fn pose_to_mat4(pose: &urdf_rs::Pose) -> Mat4 {
     // we used before — and wrong: visuals with non-trivial rpy rendered with
     // the rotation order flipped, producing garbled URDFs the moment any
     // link wasn't axis-aligned.
-    let rot = Quat::from_euler(
-        glam::EulerRot::XYZEx,
-        r[0] as f32,
-        r[1] as f32,
-        r[2] as f32,
-    );
+    let rot = Quat::from_euler(glam::EulerRot::XYZEx, r[0] as f32, r[1] as f32, r[2] as f32);
     Mat4::from_rotation_translation(rot, t)
 }
 
@@ -371,12 +369,8 @@ fn build_mesh(visual: &Visual, base_dir: Option<&Path>) -> Result<Mesh> {
         });
 
     let (vertices, indices) = match &visual.geometry {
-        Geometry::Box { size } => {
-            box_mesh(size.0[0] as f32, size.0[1] as f32, size.0[2] as f32)
-        }
-        Geometry::Cylinder { radius, length } => {
-            cylinder_mesh(*radius as f32, *length as f32, 24)
-        }
+        Geometry::Box { size } => box_mesh(size.0[0] as f32, size.0[1] as f32, size.0[2] as f32),
+        Geometry::Cylinder { radius, length } => cylinder_mesh(*radius as f32, *length as f32, 24),
         Geometry::Capsule { radius, length } => {
             // Capsule rendered as cylinder for M0.5.
             cylinder_mesh(*radius as f32, *length as f32, 24)
@@ -421,7 +415,10 @@ fn load_mesh_file(
         .load(path)
         .with_context(|| format!("loading mesh {}", path.display()))?;
     if scene.meshes.is_empty() {
-        return Err(anyhow!("mesh file contained no geometry: {}", path.display()));
+        return Err(anyhow!(
+            "mesh file contained no geometry: {}",
+            path.display()
+        ));
     }
     let merged = mesh_loader::Mesh::merge(scene.meshes);
     Ok(convert_mesh(merged, scale))
@@ -440,7 +437,11 @@ fn convert_mesh(mesh: mesh_loader::Mesh, scale: Vec3) -> (Vec<Vertex>, Vec<u32>)
     let has_uvs = uv0.len() == positions.len();
     let mut vertices: Vec<Vertex> = Vec::with_capacity(positions.len());
     for (i, p) in positions.iter().enumerate() {
-        let normal = if has_normals { normals[i] } else { [0.0, 0.0, 1.0] };
+        let normal = if has_normals {
+            normals[i]
+        } else {
+            [0.0, 0.0, 1.0]
+        };
         let uv = if has_uvs { uv0[i] } else { [0.0, 0.0] };
         vertices.push(Vertex {
             position: [p[0] * scale.x, p[1] * scale.y, p[2] * scale.z],
@@ -492,19 +493,60 @@ pub(crate) fn box_mesh(sx: f32, sy: f32, sz: f32) -> (Vec<Vertex>, Vec<u32>) {
     let (hx, hy, hz) = (sx * 0.5, sy * 0.5, sz * 0.5);
     let faces: [[[f32; 3]; 5]; 6] = [
         // Each row: normal, then four corners.
-        [[1.0, 0.0, 0.0], [hx, -hy, -hz], [hx, hy, -hz], [hx, hy, hz], [hx, -hy, hz]],
-        [[-1.0, 0.0, 0.0], [-hx, hy, -hz], [-hx, -hy, -hz], [-hx, -hy, hz], [-hx, hy, hz]],
-        [[0.0, 1.0, 0.0], [hx, hy, -hz], [-hx, hy, -hz], [-hx, hy, hz], [hx, hy, hz]],
-        [[0.0, -1.0, 0.0], [-hx, -hy, -hz], [hx, -hy, -hz], [hx, -hy, hz], [-hx, -hy, hz]],
-        [[0.0, 0.0, 1.0], [-hx, -hy, hz], [hx, -hy, hz], [hx, hy, hz], [-hx, hy, hz]],
-        [[0.0, 0.0, -1.0], [hx, -hy, -hz], [-hx, -hy, -hz], [-hx, hy, -hz], [hx, hy, -hz]],
+        [
+            [1.0, 0.0, 0.0],
+            [hx, -hy, -hz],
+            [hx, hy, -hz],
+            [hx, hy, hz],
+            [hx, -hy, hz],
+        ],
+        [
+            [-1.0, 0.0, 0.0],
+            [-hx, hy, -hz],
+            [-hx, -hy, -hz],
+            [-hx, -hy, hz],
+            [-hx, hy, hz],
+        ],
+        [
+            [0.0, 1.0, 0.0],
+            [hx, hy, -hz],
+            [-hx, hy, -hz],
+            [-hx, hy, hz],
+            [hx, hy, hz],
+        ],
+        [
+            [0.0, -1.0, 0.0],
+            [-hx, -hy, -hz],
+            [hx, -hy, -hz],
+            [hx, -hy, hz],
+            [-hx, -hy, hz],
+        ],
+        [
+            [0.0, 0.0, 1.0],
+            [-hx, -hy, hz],
+            [hx, -hy, hz],
+            [hx, hy, hz],
+            [-hx, hy, hz],
+        ],
+        [
+            [0.0, 0.0, -1.0],
+            [hx, -hy, -hz],
+            [-hx, -hy, -hz],
+            [-hx, hy, -hz],
+            [hx, hy, -hz],
+        ],
     ];
     let mut verts = Vec::with_capacity(24);
     let mut idx = Vec::with_capacity(36);
     for face in &faces {
         let n = face[0];
         let base = verts.len() as u32;
-        for (i, uv) in [(1, [0.0, 0.0]), (2, [1.0, 0.0]), (3, [1.0, 1.0]), (4, [0.0, 1.0])] {
+        for (i, uv) in [
+            (1, [0.0, 0.0]),
+            (2, [1.0, 0.0]),
+            (3, [1.0, 1.0]),
+            (4, [0.0, 1.0]),
+        ] {
             verts.push(Vertex {
                 position: face[i],
                 normal: n,
@@ -715,7 +757,10 @@ mod tests {
         assert!(p1.length() < 1e-4, "l1 at {p1:?}");
         // l2 origin: j1 rotates 90° about z → j2 origin (1,0,0) becomes (0,1,0).
         let p2 = model.link_in_root("l2").transform_point3(Vec3::ZERO);
-        assert!((p2 - Vec3::Y).length() < 1e-4, "l2 expected (0,1,0), got {p2:?}");
+        assert!(
+            (p2 - Vec3::Y).length() < 1e-4,
+            "l2 expected (0,1,0), got {p2:?}"
+        );
     }
 
     #[test]
