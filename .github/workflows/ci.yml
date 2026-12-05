@@ -2,22 +2,72 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # ci/** branches: push one to test CI changes without opening a PR.
+    branches: [master, 'ci/**']
   pull_request:
+  # Lets CI be started by hand on any branch (Actions tab or the REST API).
+  workflow_dispatch:
 
 jobs:
   check:
-    runs-on: ubuntu-24.04
+    name: check ${{ matrix.ros }}
+    runs-on: ubuntu-latest
+    # Same ROS images as the release build, so the ros_node crate (r2r)
+    # compiles and its tests run.
+    container:
+      image: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - ros: humble
+            image: ros:humble-ros-base
+          - ros: jazzy
+            image: ros:jazzy-ros-base
+    env:
+      LIBCLANG_PATH: /usr/lib/x86_64-linux-gnu
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
-      - name: System deps
+      - name: Install build dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libxkbcommon-dev libwayland-dev
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo fmt --all -- --check
-      - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            curl ca-certificates git pkg-config build-essential \
+            clang libclang-dev \
+            libx11-dev libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            libxkbcommon-dev libwayland-dev libssl-dev \
+            ros-${{ matrix.ros }}-tf2-msgs \
+            ros-${{ matrix.ros }}-nav-msgs \
+            ros-${{ matrix.ros }}-sensor-msgs \
+            ros-${{ matrix.ros }}-geometry-msgs \
+            ros-${{ matrix.ros }}-visualization-msgs
+          rm -rf /var/lib/apt/lists/*
+
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal --component rustfmt,clippy
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-${{ matrix.ros }}-cargo-ci-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Format
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        run: |
+          . /opt/ros/${{ matrix.ros }}/setup.sh
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Test
+        run: |
+          . /opt/ros/${{ matrix.ros }}/setup.sh
+          cargo test --workspace --locked

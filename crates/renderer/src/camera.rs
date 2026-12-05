@@ -146,8 +146,10 @@ mod tests {
 
     #[test]
     fn top_down_center_hits_below_camera() {
-        let mut cam = OrbitCamera::default();
-        cam.target = Vec3::new(2.0, 0.0, -3.0);
+        let mut cam = OrbitCamera {
+            target: Vec3::new(2.0, 0.0, -3.0),
+            ..Default::default()
+        };
         cam.top_down();
         let hit = cam.ground_ray_hit(Vec2::ZERO, 1.0).expect("center hit");
         assert!(hit.distance(cam.target) < 1e-2, "hit = {hit:?}");

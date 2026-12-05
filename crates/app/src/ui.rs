@@ -1,5 +1,9 @@
 //! Egui panel layout: top toolbar + left entity list.
 
+// Without ROS, the entity-ID range constants are 0 / u64::MAX, which makes
+// the range checks trivially true or false.
+#![cfg_attr(not(feature = "ros"), allow(clippy::absurd_extreme_comparisons))]
+
 use std::collections::HashMap;
 #[cfg(feature = "ros")]
 use std::collections::HashSet;
@@ -140,7 +144,7 @@ fn eye_toggle(
     } else {
         visuals.fg_stroke.color
     };
-    let stroke = egui::Stroke::new(1.4, stroke_color);
+    let stroke = egui::Stroke::new(1.4_f32, stroke_color);
 
     // Almond outline (eye shape): ellipse approximated by a closed polyline.
     let hw = 8.5; // half-width

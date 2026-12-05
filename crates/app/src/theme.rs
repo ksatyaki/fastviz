@@ -141,7 +141,7 @@ fn dark_visuals() -> Visuals {
     v.override_text_color = Some(text);
     v.panel_fill = panel;
     v.window_fill = window;
-    v.window_stroke = Stroke::new(1.0, separator);
+    v.window_stroke = Stroke::new(1.0_f32, separator);
     v.faint_bg_color = raised;
     v.extreme_bg_color = Color32::from_rgb(0x0E, 0x10, 0x13);
     v.code_bg_color = Color32::from_rgb(0x10, 0x12, 0x16);
@@ -153,36 +153,36 @@ fn dark_visuals() -> Visuals {
     v.menu_rounding = Rounding::same(6.0);
 
     v.selection.bg_fill = ACCENT.linear_multiply(0.55);
-    v.selection.stroke = Stroke::new(1.0, text);
+    v.selection.stroke = Stroke::new(1.0_f32, text);
 
     v.widgets.noninteractive.bg_fill = panel;
     v.widgets.noninteractive.weak_bg_fill = panel;
-    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, separator);
-    v.widgets.noninteractive.fg_stroke = Stroke::new(1.0, muted);
+    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, separator);
+    v.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, muted);
     v.widgets.noninteractive.rounding = Rounding::same(6.0);
 
     v.widgets.inactive.bg_fill = raised;
     v.widgets.inactive.weak_bg_fill = raised;
     v.widgets.inactive.bg_stroke = Stroke::NONE;
-    v.widgets.inactive.fg_stroke = Stroke::new(1.0, text);
+    v.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, text);
     v.widgets.inactive.rounding = Rounding::same(6.0);
 
     v.widgets.hovered.bg_fill = hover;
     v.widgets.hovered.weak_bg_fill = hover;
-    v.widgets.hovered.bg_stroke = Stroke::new(1.0, ACCENT.linear_multiply(0.45));
-    v.widgets.hovered.fg_stroke = Stroke::new(1.0, text);
+    v.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, ACCENT.linear_multiply(0.45));
+    v.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, text);
     v.widgets.hovered.rounding = Rounding::same(6.0);
 
     v.widgets.active.bg_fill = active;
     v.widgets.active.weak_bg_fill = active;
-    v.widgets.active.bg_stroke = Stroke::new(1.0, ACCENT);
-    v.widgets.active.fg_stroke = Stroke::new(1.0, text);
+    v.widgets.active.bg_stroke = Stroke::new(1.0_f32, ACCENT);
+    v.widgets.active.fg_stroke = Stroke::new(1.0_f32, text);
     v.widgets.active.rounding = Rounding::same(6.0);
 
     v.widgets.open.bg_fill = raised;
     v.widgets.open.weak_bg_fill = raised;
-    v.widgets.open.bg_stroke = Stroke::new(1.0, separator);
-    v.widgets.open.fg_stroke = Stroke::new(1.0, text);
+    v.widgets.open.bg_stroke = Stroke::new(1.0_f32, separator);
+    v.widgets.open.fg_stroke = Stroke::new(1.0_f32, text);
     v.widgets.open.rounding = Rounding::same(6.0);
 
     v
@@ -204,7 +204,7 @@ fn light_visuals() -> Visuals {
     v.override_text_color = Some(text);
     v.panel_fill = panel;
     v.window_fill = window;
-    v.window_stroke = Stroke::new(1.0, separator);
+    v.window_stroke = Stroke::new(1.0_f32, separator);
     v.faint_bg_color = raised;
     v.extreme_bg_color = Color32::from_rgb(0xFF, 0xFF, 0xFF);
     v.code_bg_color = Color32::from_rgb(0xF4, 0xEF, 0xE2);
@@ -216,36 +216,36 @@ fn light_visuals() -> Visuals {
     v.menu_rounding = Rounding::same(6.0);
 
     v.selection.bg_fill = ACCENT.linear_multiply(0.35);
-    v.selection.stroke = Stroke::new(1.0, text);
+    v.selection.stroke = Stroke::new(1.0_f32, text);
 
     v.widgets.noninteractive.bg_fill = panel;
     v.widgets.noninteractive.weak_bg_fill = panel;
-    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, separator);
-    v.widgets.noninteractive.fg_stroke = Stroke::new(1.0, muted);
+    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, separator);
+    v.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, muted);
     v.widgets.noninteractive.rounding = Rounding::same(6.0);
 
     v.widgets.inactive.bg_fill = raised;
     v.widgets.inactive.weak_bg_fill = raised;
     v.widgets.inactive.bg_stroke = Stroke::NONE;
-    v.widgets.inactive.fg_stroke = Stroke::new(1.0, text);
+    v.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, text);
     v.widgets.inactive.rounding = Rounding::same(6.0);
 
     v.widgets.hovered.bg_fill = hover;
     v.widgets.hovered.weak_bg_fill = hover;
-    v.widgets.hovered.bg_stroke = Stroke::new(1.0, ACCENT.linear_multiply(0.6));
-    v.widgets.hovered.fg_stroke = Stroke::new(1.0, text);
+    v.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, ACCENT.linear_multiply(0.6));
+    v.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, text);
     v.widgets.hovered.rounding = Rounding::same(6.0);
 
     v.widgets.active.bg_fill = active;
     v.widgets.active.weak_bg_fill = active;
-    v.widgets.active.bg_stroke = Stroke::new(1.0, ACCENT);
-    v.widgets.active.fg_stroke = Stroke::new(1.0, text);
+    v.widgets.active.bg_stroke = Stroke::new(1.0_f32, ACCENT);
+    v.widgets.active.fg_stroke = Stroke::new(1.0_f32, text);
     v.widgets.active.rounding = Rounding::same(6.0);
 
     v.widgets.open.bg_fill = raised;
     v.widgets.open.weak_bg_fill = raised;
-    v.widgets.open.bg_stroke = Stroke::new(1.0, separator);
-    v.widgets.open.fg_stroke = Stroke::new(1.0, text);
+    v.widgets.open.bg_stroke = Stroke::new(1.0_f32, separator);
+    v.widgets.open.fg_stroke = Stroke::new(1.0_f32, text);
     v.widgets.open.rounding = Rounding::same(6.0);
 
     v
