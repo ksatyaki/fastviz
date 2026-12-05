@@ -182,7 +182,7 @@ impl LinePass {
                     let pairs: Box<dyn Iterator<Item = &[Vec3]>> = if p.strip {
                         Box::new(p.points.windows(2))
                     } else {
-                        Box::new(p.points.chunks_exact(2))
+                        Box::new(p.points.as_chunks::<2>().0.iter().map(|c| c.as_slice()))
                     };
                     for pair in pairs {
                         let a = transform_point(entity.transform, pair[0]);
