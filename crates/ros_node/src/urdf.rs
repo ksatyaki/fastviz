@@ -461,7 +461,7 @@ fn convert_mesh(mesh: mesh_loader::Mesh, scale: Vec3) -> (Vec<Vertex>, Vec<u32>)
 
 fn recompute_normals(vertices: &mut [Vertex], indices: &[u32]) {
     let mut accum: Vec<[f32; 3]> = vec![[0.0; 3]; vertices.len()];
-    for tri in indices.chunks_exact(3) {
+    for tri in indices.as_chunks::<3>().0 {
         let (i0, i1, i2) = (tri[0] as usize, tri[1] as usize, tri[2] as usize);
         let p0 = vertices[i0].position;
         let p1 = vertices[i1].position;

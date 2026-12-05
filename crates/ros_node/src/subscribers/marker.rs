@@ -501,7 +501,7 @@ fn build_primitive_locked(
             }
             let mut verts: Vec<Vertex> = Vec::with_capacity(m.points.len());
             let mut idx: Vec<u32> = Vec::with_capacity(m.points.len());
-            for tri in m.points.chunks_exact(3) {
+            for tri in m.points.as_chunks::<3>().0 {
                 let p0 = Vec3::new(tri[0].x as f32, tri[0].y as f32, tri[0].z as f32);
                 let p1 = Vec3::new(tri[1].x as f32, tri[1].y as f32, tri[1].z as f32);
                 let p2 = Vec3::new(tri[2].x as f32, tri[2].y as f32, tri[2].z as f32);
