@@ -29,7 +29,7 @@ pub struct Polyline {
 /// An arrow (pose indicator).
 ///
 /// `direction` is normalized; `length` encodes scale separately.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Arrow {
     pub origin: Vec3,
     pub direction: Vec3,

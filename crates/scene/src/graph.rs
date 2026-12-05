@@ -25,6 +25,35 @@ pub enum ScenePrimitive {
     Frame(Frame),
 }
 
+/// Primitive kind, used to keep a change counter per kind so a render pass
+/// only rebuilds when entities of the kinds it draws have changed.
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub enum PrimKind {
+    Points = 0,
+    Polyline,
+    Arrows,
+    Grid,
+    Mesh,
+    Labels,
+    Frame,
+}
+
+const PRIM_KINDS: usize = 7;
+
+impl ScenePrimitive {
+    pub fn kind(&self) -> PrimKind {
+        match self {
+            ScenePrimitive::Points(_) => PrimKind::Points,
+            ScenePrimitive::Polyline(_) => PrimKind::Polyline,
+            ScenePrimitive::Arrows(_) => PrimKind::Arrows,
+            ScenePrimitive::Grid(_) => PrimKind::Grid,
+            ScenePrimitive::Mesh(_) => PrimKind::Mesh,
+            ScenePrimitive::Labels(_) => PrimKind::Labels,
+            ScenePrimitive::Frame(_) => PrimKind::Frame,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct SceneEntity {
     pub id: EntityId,
@@ -100,6 +129,9 @@ pub struct SceneGraph {
     /// unchanged (i.e. the renderer is redrawing faster than producers are
     /// publishing).
     revision: u64,
+    /// Same as `revision`, but one counter per primitive kind. A moving TF
+    /// frame then doesn't force the arrow or point passes to rebuild.
+    kind_revisions: [u64; PRIM_KINDS],
 }
 
 impl Default for SceneGraph {
@@ -115,6 +147,7 @@ impl SceneGraph {
             reference_frame: reference_frame.into(),
             style_overrides: HashMap::new(),
             revision: 0,
+            kind_revisions: [0; PRIM_KINDS],
         }
     }
 
@@ -123,34 +156,63 @@ impl SceneGraph {
         self.revision
     }
 
+    /// Change counter covering only entities of the given kinds. Advances
+    /// whenever one of them is added, removed, restyled, moved or hidden.
+    pub fn kind_revision(&self, kinds: &[PrimKind]) -> u64 {
+        kinds.iter().map(|k| self.kind_revisions[*k as usize]).sum()
+    }
+
+    fn bump(&mut self, kind: PrimKind) {
+        self.revision += 1;
+        self.kind_revisions[kind as usize] += 1;
+    }
+
+    fn bump_entity(&mut self, id: EntityId) {
+        match self.entities.get(&id).map(|e| e.primitive.kind()) {
+            Some(k) => self.bump(k),
+            None => self.revision += 1,
+        }
+    }
+
     /// Insert or replace an entity, marking it dirty. Visibility is preserved
     /// across replacement so a user toggle in the UI isn't clobbered by the
     /// next publish from the ingestion layer.
     pub fn upsert(&mut self, mut entity: SceneEntity) {
         entity.dirty = true;
+        let mut old_kind = None;
         if let Some(existing) = self.entities.get(&entity.id) {
             entity.visible = existing.visible;
             // Monotonic per-entity revision across re-publishes, so consumers
             // (e.g. MeshPass) can detect "this is new payload data".
             entity.revision = existing.revision.wrapping_add(1);
+            old_kind = Some(existing.primitive.kind());
         }
         if let Some(ov) = self.style_overrides.get(&entity.id).copied() {
             apply_override(&mut entity.primitive, ov);
         }
+        let kind = entity.primitive.kind();
         self.entities.insert(entity.id, entity);
-        self.revision += 1;
+        self.bump(kind);
+        if let Some(k) = old_kind.filter(|k| *k != kind) {
+            self.kind_revisions[k as usize] += 1;
+        }
     }
 
     /// Update an entity's primitive payload in place. Marks dirty.
     pub fn update_primitive(&mut self, id: EntityId, primitive: ScenePrimitive) {
         if let Some(e) = self.entities.get_mut(&id) {
+            let old_kind = e.primitive.kind();
             e.primitive = primitive;
             if let Some(ov) = self.style_overrides.get(&id).copied() {
                 apply_override(&mut e.primitive, ov);
             }
             e.dirty = true;
             e.revision = e.revision.wrapping_add(1);
-            self.revision += 1;
+            let kind = e.primitive.kind();
+            self.bump(kind);
+            if old_kind != kind {
+                self.kind_revisions[old_kind as usize] += 1;
+            }
         }
     }
 
@@ -169,7 +231,7 @@ impl SceneGraph {
             e.dirty = true;
             e.revision = e.revision.wrapping_add(1);
         }
-        self.revision += 1;
+        self.bump_entity(id);
     }
 
     /// Set (or clear) the per-entity scale override. Semantics depend on the
@@ -188,7 +250,7 @@ impl SceneGraph {
             e.dirty = true;
             e.revision = e.revision.wrapping_add(1);
         }
-        self.revision += 1;
+        self.bump_entity(id);
     }
 
     /// Set (or clear) the per-entity arrow head-size override. Absolute
@@ -207,7 +269,7 @@ impl SceneGraph {
             e.dirty = true;
             e.revision = e.revision.wrapping_add(1);
         }
-        self.revision += 1;
+        self.bump_entity(id);
     }
 
     /// Update the transform. Bumps revision so the renderer picks up the new
@@ -222,7 +284,7 @@ impl SceneGraph {
                 return;
             }
             e.transform = transform;
-            self.revision += 1;
+            self.bump_entity(id);
         }
     }
 
@@ -232,14 +294,14 @@ impl SceneGraph {
                 return;
             }
             e.visible = visible;
-            self.revision += 1;
+            self.bump_entity(id);
         }
     }
 
     pub fn remove(&mut self, id: EntityId) -> Option<SceneEntity> {
         let removed = self.entities.remove(&id);
-        if removed.is_some() {
-            self.revision += 1;
+        if let Some(e) = &removed {
+            self.bump(e.primitive.kind());
         }
         removed
     }
@@ -601,5 +663,44 @@ mod tests {
         ));
         assert!(g.remove(EntityId(3)).is_some());
         assert!(g.entities.is_empty());
+    }
+
+    #[test]
+    fn kind_revision_only_moves_for_its_kind() {
+        let mut g = SceneGraph::new("map");
+        let arrow = Arrow {
+            origin: glam::Vec3::ZERO,
+            direction: glam::Vec3::X,
+            length: 1.0,
+            shaft_radius: 0.1,
+            head_radius: 0.2,
+            color: Color::WHITE,
+        };
+        g.upsert(SceneEntity::new(EntityId(1), ScenePrimitive::Arrows(vec![arrow])));
+        g.upsert(SceneEntity::new(
+            EntityId(2),
+            ScenePrimitive::Frame(Frame {
+                transform: Mat4::IDENTITY,
+                axis_length: 1.0,
+                label: None,
+            }),
+        ));
+        let arrows = g.kind_revision(&[PrimKind::Arrows]);
+        let frames = g.kind_revision(&[PrimKind::Frame]);
+
+        // Moving the frame (a TF update) must not invalidate arrows.
+        g.update_transform(EntityId(2), Mat4::from_translation(glam::Vec3::X));
+        assert_eq!(g.kind_revision(&[PrimKind::Arrows]), arrows);
+        assert!(g.kind_revision(&[PrimKind::Frame]) > frames);
+
+        // Changing kind invalidates both the old and the new kind.
+        let frames = g.kind_revision(&[PrimKind::Frame]);
+        g.update_primitive(EntityId(2), ScenePrimitive::Points(vec![]));
+        assert!(g.kind_revision(&[PrimKind::Frame]) > frames);
+        assert!(g.kind_revision(&[PrimKind::Points]) > 0);
+
+        // Removing an arrow entity invalidates arrows.
+        g.remove(EntityId(1));
+        assert!(g.kind_revision(&[PrimKind::Arrows]) > arrows);
     }
 }

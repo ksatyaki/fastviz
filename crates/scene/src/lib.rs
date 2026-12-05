@@ -11,7 +11,7 @@ pub mod primitives;
 pub use color::{Color, Colormap};
 pub use graph::{
     apply_color, apply_head_scale, apply_scale, primitive_color, primitive_head_radius,
-    primitive_scale, primitive_shaft_radius, EntityId, SceneEntity, SceneGraph, SceneHandle,
+    primitive_scale, primitive_shaft_radius, EntityId, PrimKind, SceneEntity, SceneGraph, SceneHandle,
     ScenePrimitive, StyleOverride,
 };
 pub use primitives::{

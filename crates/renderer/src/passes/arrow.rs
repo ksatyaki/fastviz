@@ -13,7 +13,7 @@ use std::mem::size_of;
 
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Quat, Vec3};
-use scene::{Arrow, SceneGraph, ScenePrimitive, Vertex};
+use scene::{Arrow, SceneGraph, ScenePrimitive, Vertex, PrimKind};
 
 use crate::gpu::{GpuContext, DEPTH_FORMAT};
 
@@ -197,7 +197,7 @@ impl ArrowPass {
     }
 
     pub fn prepare(&mut self, gpu: &GpuContext, scene: &SceneGraph) {
-        let revision = scene.revision();
+        let revision = scene.kind_revision(&[PrimKind::Arrows]);
         if self.last_revision == Some(revision) {
             return; // scene unchanged — keep cached instance buffer + draw count
         }

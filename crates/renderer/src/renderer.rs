@@ -5,6 +5,8 @@
 use std::sync::Arc;
 use std::time::Instant;
 
+use parking_lot::RwLock;
+
 use scene::SceneGraph;
 
 use crate::camera::{CameraGpu, OrbitCamera};
@@ -21,6 +23,10 @@ pub struct FrameStats {
     /// Same value smoothed with a ~0.25 s exponential moving average so the HUD
     /// FPS readout doesn't flicker every frame. UI code should prefer this.
     pub smoothed_frame_seconds: f32,
+    /// Smoothed time spent inside `render` (prepare to present). With
+    /// on-demand redraw, frames can be far apart while each one is cheap;
+    /// this is the cost of one frame.
+    pub smoothed_render_seconds: f32,
     pub frame_index: u64,
 }
 
@@ -43,6 +49,11 @@ pub struct Renderer {
 
     last_frame_at: Instant,
     pub stats: FrameStats,
+    pub prof: crate::prof::Prof,
+    /// Part of the window the 3D view is visible in (x, y, w, h in physical
+    /// pixels). The 3D pass is clipped to it so no work is spent on pixels
+    /// the UI panels cover. `None` = whole window.
+    pub scissor: Option<[u32; 4]>,
 }
 
 impl Renderer {
@@ -73,6 +84,8 @@ impl Renderer {
             occupancy,
             last_frame_at: Instant::now(),
             stats: FrameStats::default(),
+            prof: crate::prof::Prof::default(),
+            scissor: None,
         })
     }
 
@@ -80,12 +93,19 @@ impl Renderer {
         self.gpu.resize(width, height);
     }
 
-    /// Drive a single frame end-to-end. The closure is invoked after the 3D
-    /// passes have written their colors but before `present`, so egui (or any
-    /// other 2D overlay) can render into the same surface texture.
-    pub fn render<F>(&mut self, scene: &SceneGraph, mut overlay: F) -> Result<(), wgpu::SurfaceError>
+    /// Drive a single frame end-to-end. The scene lock is held only while
+    /// the passes copy what they need; it is released before the frame is
+    /// drawn and shown, so ROS threads aren't blocked by slow presents. The
+    /// closure is invoked after the 3D passes have been recorded but before
+    /// `present`, so egui (or any other 2D overlay) can render into the same
+    /// surface texture.
+    pub fn render<F>(
+        &mut self,
+        scene: &RwLock<SceneGraph>,
+        overlay: F,
+    ) -> Result<(), wgpu::SurfaceError>
     where
-        F: FnMut(OverlayContext<'_>),
+        F: FnOnce(OverlayContext<'_>),
     {
         let now = Instant::now();
         let dt = (now - self.last_frame_at).as_secs_f32();
@@ -107,14 +127,21 @@ impl Renderer {
         let aspect = self.gpu.aspect();
         self.camera_gpu.upload(&self.gpu.queue, &self.camera, aspect);
 
-        // Pass prepare.
-        self.line.prepare(&self.gpu, scene);
-        self.arrow.prepare(&self.gpu, scene);
-        self.mesh.prepare(&self.gpu, scene);
-        self.point.prepare(&self.gpu, scene);
-        self.occupancy.prepare(&self.gpu, scene);
+        // Pass prepare: the only part that reads the scene.
+        self.prof.start();
+        {
+            let scene = scene.read();
+            self.prof.mark("scene_lock");
+            self.line.prepare(&self.gpu, &scene);
+            self.arrow.prepare(&self.gpu, &scene);
+            self.mesh.prepare(&self.gpu, &scene);
+            self.point.prepare(&self.gpu, &scene);
+            self.occupancy.prepare(&self.gpu, &scene);
+        }
+        self.prof.mark("prepare");
 
         let frame = self.gpu.surface.get_current_texture()?;
+        self.prof.mark("acquire");
         let view = frame
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
@@ -130,10 +157,11 @@ impl Renderer {
             // With MSAA, the 3D pass renders into the multisampled target and
             // resolves into the swapchain texture; egui then draws onto the
             // resolved (single-sample) `view`. Without MSAA we render straight
-            // to the swapchain.
-            let (color_view, resolve_target) = match &self.gpu.msaa_view {
-                Some(msaa) => (msaa, Some(&view)),
-                None => (&view, None),
+            // to the swapchain. The MSAA target and depth buffer are never
+            // read after the pass, so their contents are discarded, not stored.
+            let (color_view, resolve_target, color_store) = match &self.gpu.msaa_view {
+                Some(msaa) => (msaa, Some(&view), wgpu::StoreOp::Discard),
+                None => (&view, None, wgpu::StoreOp::Store),
             };
             let mut rpass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("3d-pass"),
@@ -147,14 +175,14 @@ impl Renderer {
                             b: 0.10,
                             a: 1.0,
                         }),
-                        store: wgpu::StoreOp::Store,
+                        store: color_store,
                     },
                 })],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: &self.gpu.depth_view,
                     depth_ops: Some(wgpu::Operations {
                         load: wgpu::LoadOp::Clear(1.0),
-                        store: wgpu::StoreOp::Store,
+                        store: wgpu::StoreOp::Discard,
                     }),
                     stencil_ops: None,
                 }),
@@ -162,13 +190,23 @@ impl Renderer {
                 occlusion_query_set: None,
             });
 
-            self.occupancy.draw(&mut rpass, &self.camera_gpu.bind_group, scene);
-            self.mesh.draw(&mut rpass, &self.camera_gpu.bind_group, scene);
+            if let Some([x, y, w, h]) = self.scissor {
+                // Clamp to the surface; wgpu rejects out-of-bounds rects.
+                let sw = self.gpu.surface_config.width;
+                let sh = self.gpu.surface_config.height;
+                let x = x.min(sw);
+                let y = y.min(sh);
+                rpass.set_scissor_rect(x, y, w.min(sw - x), h.min(sh - y));
+            }
+
+            self.occupancy.draw(&mut rpass, &self.camera_gpu.bind_group);
+            self.mesh.draw(&mut rpass, &self.camera_gpu.bind_group);
             self.reference_grid.draw(&mut rpass, &self.camera_gpu.bind_group);
             self.line.draw(&mut rpass, &self.camera_gpu.bind_group);
             self.arrow.draw(&mut rpass, &self.camera_gpu.bind_group);
             self.point.draw(&mut rpass, &self.camera_gpu.bind_group);
         }
+        self.prof.mark("encode3d");
 
         overlay(OverlayContext {
             encoder: &mut encoder,
@@ -177,9 +215,18 @@ impl Renderer {
             queue: &self.gpu.queue,
             surface_config: &self.gpu.surface_config,
         });
+        self.prof.mark("egui_render");
 
         self.gpu.queue.submit(std::iter::once(encoder.finish()));
+        self.prof.mark("submit");
         frame.present();
+        self.prof.mark("present");
+        let cost = now.elapsed().as_secs_f32();
+        self.stats.smoothed_render_seconds = if self.stats.smoothed_render_seconds <= 0.0 {
+            cost
+        } else {
+            self.stats.smoothed_render_seconds * 0.9 + cost * 0.1
+        };
         Ok(())
     }
 }

@@ -103,9 +103,16 @@ pub fn install_fonts(ctx: &egui::Context) {
 }
 
 /// Push a refined Style (visuals + spacing + text sizes) for the chosen mode.
-pub fn apply(ctx: &egui::Context, mode: Mode) {
+/// `high_quality` (discrete GPU) keeps the soft window/popup shadows; without
+/// it they are dropped, since large blurred shadows are costly to draw on a
+/// CPU renderer.
+pub fn apply(ctx: &egui::Context, mode: Mode, high_quality: bool) {
     let mut style: Style = (*ctx.style()).clone();
     style.visuals = visuals(mode);
+    if !high_quality {
+        style.visuals.window_shadow = egui::epaint::Shadow::NONE;
+        style.visuals.popup_shadow = egui::epaint::Shadow::NONE;
+    }
     tune_spacing(&mut style);
     tune_text_styles(&mut style);
     ctx.set_style(style);

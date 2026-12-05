@@ -1,5 +1,5 @@
-//! A static reference grid on the XZ plane. Lines every 1m (major) and every
-//! 0.1m (minor). Drawn as a single line-list.
+//! A static reference grid on the XZ plane. Lines every 1m (major) and, on a
+//! discrete GPU, every 0.1m (minor). Drawn as a single line-list.
 //!
 //! Independent of the scene graph — always rendered, but visibility and extent
 //! are configurable.
@@ -68,7 +68,10 @@ impl ReferenceGridPass {
             cache: None,
         });
 
-        let verts = build_grid_vertices(10.0, 1.0, 0.1);
+        // The 0.1 m minor lines are ~360 screen-spanning lines; on a CPU
+        // renderer they cost more than the rest of the scene. Discrete GPU only.
+        let minor = if gpu.high_quality { Some(0.1) } else { None };
+        let verts = build_grid_vertices(10.0, 1.0, minor);
         let vertex_count = verts.len() as u32;
         let vertex_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("reference-grid-vb"),
@@ -99,13 +102,14 @@ impl ReferenceGridPass {
     }
 }
 
-fn build_grid_vertices(extent: f32, major: f32, minor: f32) -> Vec<LineVertex> {
+fn build_grid_vertices(extent: f32, major: f32, minor: Option<f32>) -> Vec<LineVertex> {
     let mut out = Vec::new();
     let major_color = [0.45, 0.45, 0.50, 1.0];
     let minor_color = [0.25, 0.25, 0.28, 1.0];
     let axis_x = [0.85, 0.20, 0.20, 1.0];
     let axis_z = [0.20, 0.40, 0.85, 1.0];
 
+    let minor = minor.unwrap_or(major);
     let n_minor = (extent / minor) as i32;
     for i in -n_minor..=n_minor {
         let t = i as f32 * minor;

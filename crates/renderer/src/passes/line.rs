@@ -2,7 +2,7 @@
 //! scene graph as instanced quads to support configurable line thickness.
 
 use glam::{Vec3, Vec4};
-use scene::{Color, SceneGraph, ScenePrimitive};
+use scene::{Color, SceneGraph, ScenePrimitive, PrimKind};
 use std::mem::size_of;
 
 use crate::gpu::{GpuContext, DEPTH_FORMAT};
@@ -151,7 +151,7 @@ impl LinePass {
     }
 
     pub fn prepare(&mut self, gpu: &GpuContext, scene: &SceneGraph) {
-        let revision = scene.revision();
+        let revision = scene.kind_revision(&[PrimKind::Polyline, PrimKind::Frame]);
         if self.last_revision == Some(revision) {
             return; // scene unchanged — keep cached instance buffer + draw count
         }

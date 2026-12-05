@@ -30,7 +30,9 @@ fn main() -> anyhow::Result<()> {
 
     let args = Args::parse();
     let event_loop = EventLoop::new()?;
-    event_loop.set_control_flow(ControlFlow::Poll);
+    // Redraw on demand (input, scene changes, egui animations); see
+    // `about_to_wait`.
+    event_loop.set_control_flow(ControlFlow::Wait);
 
     let mut app = App::new(args);
     event_loop.run_app(&mut app)?;
@@ -42,7 +44,19 @@ struct App {
     ctx: Option<AppContext>,
 }
 
+/// How often to check the scene for changes made by ROS threads while idle.
+/// Caps the redraw rate driven by incoming data at ~200 Hz.
+const SCENE_POLL: std::time::Duration = std::time::Duration::from_millis(5);
+/// Slowest idle redraw, so UI text fed from outside the scene (ROS topic
+/// lists, stats) stays fresh.
+const IDLE_REDRAW: std::time::Duration = std::time::Duration::from_millis(250);
+
 struct AppContext {
+    /// Scene revision of the last drawn frame; a newer one means redraw.
+    last_drawn_revision: u64,
+    last_draw_at: std::time::Instant,
+    /// When egui asked to be repainted next (animations, tooltips).
+    next_ui_repaint: Option<std::time::Instant>,
     window: Arc<Window>,
     renderer: Renderer,
     egui: EguiState,
@@ -267,6 +281,26 @@ impl Drop for App {
 }
 
 impl ApplicationHandler for App {
+    /// Redraw only when needed: the scene changed (ROS threads), or egui asked
+    /// for a repaint. Input events request redraws directly.
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        let Some(ctx) = self.ctx.as_mut() else {
+            return;
+        };
+        let now = std::time::Instant::now();
+        let changed = ctx.scene.read().revision() != ctx.last_drawn_revision;
+        let ui_due = ctx.next_ui_repaint.is_some_and(|t| t <= now);
+        let stale = now.duration_since(ctx.last_draw_at) >= IDLE_REDRAW;
+        if changed || ui_due || stale {
+            ctx.window.request_redraw();
+        }
+        let mut wake = now + SCENE_POLL;
+        if let Some(t) = ctx.next_ui_repaint {
+            wake = wake.min(t.max(now));
+        }
+        event_loop.set_control_flow(ControlFlow::WaitUntil(wake));
+    }
+
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.ctx.is_some() {
             return;
@@ -328,7 +362,7 @@ impl ApplicationHandler for App {
         // the theme toggle later only re-pushes a new Style.
         theme::install_fonts(&egui.ctx);
         let theme_mode = theme::load();
-        theme::apply(&egui.ctx, theme_mode);
+        theme::apply(&egui.ctx, theme_mode, renderer.gpu.high_quality);
 
         let scene = Arc::new(RwLock::new(SceneGraph::new(self.args.ref_frame.clone())));
         let mock = if self.args.mock {
@@ -387,6 +421,9 @@ impl ApplicationHandler for App {
         let discoverer = ui::TopicDiscovererState::default();
 
         self.ctx = Some(AppContext {
+            last_drawn_revision: u64::MAX,
+            last_draw_at: std::time::Instant::now(),
+            next_ui_repaint: None,
             window,
             renderer,
             egui,
@@ -433,7 +470,10 @@ impl ApplicationHandler for App {
 
         let response = ctx.egui.handle_event(&ctx.window, &event);
         let egui_consumed = response.consumed;
-        if response.repaint {
+        // egui reports `repaint` for RedrawRequested itself; honouring that
+        // would redraw forever. Its real repaint requests come via
+        // `repaint_delay` (see `draw`).
+        if response.repaint && !matches!(event, WindowEvent::RedrawRequested) {
             ctx.window.request_redraw();
         }
 
@@ -546,8 +586,10 @@ impl ApplicationHandler for App {
 
             WindowEvent::RedrawRequested => {
                 ctx.draw();
-                // Continuous redraw — mock injector animates the scene.
-                ctx.window.request_redraw();
+                // The mock injector animates every frame: redraw continuously.
+                if ctx.mock.is_some() {
+                    ctx.window.request_redraw();
+                }
             }
 
             _ => {}
@@ -727,10 +769,12 @@ impl AppContext {
     }
 
     fn draw(&mut self) {
+        self.renderer.prof.start();
         if let Some(mock) = self.mock.as_mut() {
             let mut scene = self.scene.write();
             mock.update(&mut scene);
         }
+        self.renderer.prof.mark("mock");
 
         let stats = self.renderer.stats;
 
@@ -789,7 +833,10 @@ impl AppContext {
         // Runtime "Load config…" request collected this frame, if any.
         #[cfg(feature = "ros")]
         let mut load_request: Option<std::path::PathBuf> = None;
+        let mut scene_rect = egui::Rect::EVERYTHING;
         let full_output = {
+            let high_quality = self.renderer.gpu.high_quality;
+            let scene_rect_out = &mut scene_rect;
             let window = self.window.clone();
             let scene = self.scene.clone();
             let camera = &mut self.renderer.camera;
@@ -854,11 +901,14 @@ impl AppContext {
                     load_request,
                 );
                 if *theme_mode != before {
-                    theme::apply(egui_ctx, *theme_mode);
+                    theme::apply(egui_ctx, *theme_mode, high_quality);
                     theme::save(*theme_mode);
                 }
+                *scene_rect_out = egui_ctx.available_rect();
             })
         };
+
+        self.renderer.prof.mark("ui_build");
 
         // Forward any live-add requests to the ROS node and record them as
         // active so they appear "added" and get included in a saved config.
@@ -964,10 +1014,38 @@ impl AppContext {
         // 2. Apply UI-mutated state to the renderer.
         self.renderer.reference_grid.visible = self.show_reference_grid;
 
+        self.renderer.prof.mark("misc");
+        // egui's next requested repaint (animations, tooltips).
+        self.next_ui_repaint = full_output
+            .viewport_output
+            .get(&egui::ViewportId::ROOT)
+            .map(|v| v.repaint_delay)
+            .filter(|d| *d < std::time::Duration::from_secs(3600))
+            .map(|d| std::time::Instant::now() + d);
+        // Keep rate publishing ticking while the view is otherwise idle.
+        #[cfg(feature = "ros")]
+        if self.publish.repeat {
+            if let Some(t) = self.publish.last_publish {
+                let due = t + std::time::Duration::from_secs_f32(1.0 / self.publish.rate_hz.max(0.1));
+                self.next_ui_repaint = Some(self.next_ui_repaint.map_or(due, |x| x.min(due)));
+            }
+        }
+
+        // Clip the 3D pass to the part of the window the panels leave free.
+        let ppp = full_output.pixels_per_point;
+        self.renderer.scissor = Some([
+            (scene_rect.min.x * ppp).max(0.0) as u32,
+            (scene_rect.min.y * ppp).max(0.0) as u32,
+            (scene_rect.width() * ppp).ceil().max(0.0) as u32,
+            (scene_rect.height() * ppp).ceil().max(0.0) as u32,
+        ]);
+
         // 3. Render the 3D scene + egui overlay.
-        let scene = self.scene.read();
-        let render_result = self.renderer.render(&scene, |overlay| {
-            self.egui.render(overlay, full_output.clone());
+        self.last_drawn_revision = self.scene.read().revision();
+        self.last_draw_at = std::time::Instant::now();
+        let egui = &mut self.egui;
+        let render_result = self.renderer.render(&self.scene, |overlay| {
+            egui.render(overlay, full_output);
         });
 
         if let Err(e) = render_result {
@@ -980,5 +1058,6 @@ impl AppContext {
                 wgpu::SurfaceError::Timeout => log::warn!("surface timeout"),
             }
         }
+        self.renderer.prof.end_frame();
     }
 }

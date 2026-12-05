@@ -7,6 +7,7 @@
 pub mod camera;
 pub mod gpu;
 pub mod passes;
+pub mod prof;
 pub mod renderer;
 
 pub use camera::{CameraUniform, OrbitCamera};

@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 use std::mem::size_of;
 
 use bytemuck::{Pod, Zeroable};
-use scene::{EntityId, Mesh, SceneGraph, ScenePrimitive, Vertex};
+use scene::{EntityId, Mesh, SceneGraph, ScenePrimitive, Vertex, PrimKind};
 
 use crate::gpu::{GpuContext, DEPTH_FORMAT};
 
@@ -133,7 +133,7 @@ impl MeshPass {
     }
 
     pub fn prepare(&mut self, gpu: &GpuContext, scene: &SceneGraph) {
-        let revision = scene.revision();
+        let revision = scene.kind_revision(&[PrimKind::Mesh]);
         if self.last_revision == Some(revision) {
             return;
         }
@@ -208,7 +208,6 @@ impl MeshPass {
         &'a self,
         rpass: &mut wgpu::RenderPass<'a>,
         camera_bg: &'a wgpu::BindGroup,
-        _scene: &SceneGraph,
     ) {
         if self.geometries.is_empty() {
             return;
