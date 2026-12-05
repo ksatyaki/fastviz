@@ -157,7 +157,7 @@ pub fn bootstrap(
 }
 
 /// Run one discovery cycle. Cheap when no wildcards are configured; otherwise
-/// asks rcl for the topic snapshot and spawns subscribers for new matches.
+/// scans the given topic snapshot and spawns subscribers for new matches.
 #[allow(clippy::too_many_arguments)]
 pub fn tick(
     node: &mut r2r::Node,
@@ -168,17 +168,11 @@ pub fn tick(
     cfg: &RosConfig,
     reg: &mut Registry,
     stats: &Arc<RosStats>,
+    snapshot: &HashMap<String, Vec<String>>,
 ) -> Result<()> {
     if !has_wildcard(cfg) {
         return Ok(());
     }
-    let snapshot = match node.get_topic_names_and_types() {
-        Ok(s) => s,
-        Err(e) => {
-            log::warn!("topic discovery snapshot failed: {e}");
-            return Ok(());
-        }
-    };
 
     let costmap_wild = cfg.costmap_topics.iter().any(|t| t == WILDCARD);
     let pose_wild = cfg.pose_topics.iter().any(|t| t == WILDCARD);
@@ -189,7 +183,7 @@ pub fn tick(
     let marker_wild = cfg.marker_topics.iter().any(|t| t == WILDCARD);
     let marker_array_wild = cfg.marker_array_topics.iter().any(|t| t == WILDCARD);
 
-    for (topic, types) in &snapshot {
+    for (topic, types) in snapshot {
         for ty in types {
             if costmap_wild
                 && ty == occupancy::MSG_TYPE

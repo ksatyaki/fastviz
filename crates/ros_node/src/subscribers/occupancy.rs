@@ -141,6 +141,10 @@ fn spawn_grid(
     spawner
         .spawn_local(async move {
             let mut last_stamp_ns: Option<i64> = None;
+            // Hash of the last map content. Mapping nodes often republish an
+            // unchanged map with a new stamp; re-baking and re-uploading a
+            // multi-megapixel texture for that is wasted work.
+            let mut last_content: Option<u64> = None;
             let mut first = true;
             while let Some(msg) = sub.next().await {
                 if cancelled.read().contains(&topic) {
@@ -163,6 +167,16 @@ fn spawn_grid(
                     first = false;
                 }
 
+                let content = content_hash(&msg);
+                if last_content == Some(content) {
+                    // Same map: only refresh its placement (cheap; no texture
+                    // re-upload since the payload revision doesn't change).
+                    let transform = grid_transform(&msg, &tf, &reference_frame);
+                    scene.write().update_transform(entity_id, transform);
+                    continue;
+                }
+                last_content = Some(content);
+
                 if let Some(entity) =
                     build_entity(&msg, &tf, &reference_frame, entity_id, colormap.clone(), &label)
                 {
@@ -177,6 +191,18 @@ fn spawn_grid(
 
 fn stamp_ns(t: &r2r::builtin_interfaces::msg::Time) -> i64 {
     (t.sec as i64) * 1_000_000_000 + (t.nanosec as i64)
+}
+
+/// Hash of everything that affects the map's texture: size, resolution and
+/// cell data. Placement (origin, frame) is handled by `grid_transform`.
+fn content_hash(msg: &nav_msgs::msg::OccupancyGrid) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    msg.info.width.hash(&mut h);
+    msg.info.height.hash(&mut h);
+    msg.info.resolution.to_bits().hash(&mut h);
+    msg.data.hash(&mut h);
+    h.finish()
 }
 
 fn build_entity(
@@ -210,6 +236,21 @@ fn build_entity(
         data: GridData::Cells(cells, colormap),
     };
 
+    let transform = grid_transform(msg, tf, reference_frame);
+
+    Some(
+        SceneEntity::new(entity_id, ScenePrimitive::Grid(grid))
+            .with_transform(transform)
+            .with_label(label.to_string()),
+    )
+}
+
+/// `entity.transform` for a map message: places the renderer's unit quad.
+fn grid_transform(
+    msg: &nav_msgs::msg::OccupancyGrid,
+    tf: &TfTree,
+    reference_frame: &str,
+) -> Mat4 {
     // Pose of the grid's local frame inside header.frame_id (info.origin).
     let p = &msg.info.origin.position;
     let q = &msg.info.origin.orientation;
@@ -239,11 +280,5 @@ fn build_entity(
     // QUAD_SWAP reinterprets the quad's (qx, 0, qz) as a ROS XY-plane point
     // before the ROS-side transforms run, and ROS_TO_WORLD finishes the trip
     // into renderer world space.
-    let transform = ROS_TO_WORLD * tf_ref_from_frame * pose_in_frame * QUAD_SWAP;
-
-    Some(
-        SceneEntity::new(entity_id, ScenePrimitive::Grid(grid))
-            .with_transform(transform)
-            .with_label(label.to_string()),
-    )
+    ROS_TO_WORLD * tf_ref_from_frame * pose_in_frame * QUAD_SWAP
 }

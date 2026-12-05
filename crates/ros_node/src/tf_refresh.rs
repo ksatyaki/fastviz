@@ -108,7 +108,9 @@ impl TfRegistry {
         }
         let mut to_warn: Vec<(EntityId, String, String)> = Vec::new();
         let mut warned = self.warned.lock();
-        let mut scene_w = scene.write();
+        // Do all TF lookups before taking the scene write lock, so the render
+        // thread isn't blocked while we walk the tree.
+        let mut updates: Vec<(EntityId, Mat4)> = Vec::with_capacity(entries.len());
         for (id, entry) in entries.iter() {
             let tf_ref_from_frame = if entry.frame == reference_frame {
                 Mat4::IDENTITY
@@ -131,10 +133,14 @@ impl TfRegistry {
                     }
                 }
             };
-            let world = ROS_TO_WORLD * tf_ref_from_frame * entry.local;
-            scene_w.update_transform(*id, world);
+            updates.push((*id, ROS_TO_WORLD * tf_ref_from_frame * entry.local));
         }
-        drop(scene_w);
+        {
+            let mut scene_w = scene.write();
+            for (id, world) in updates {
+                scene_w.update_transform(id, world);
+            }
+        }
         drop(warned);
         for (id, frame, diag) in to_warn {
             log::warn!(

@@ -95,6 +95,28 @@ impl TfTree {
         Some(root_t_target.inverse() * root_t_source)
     }
 
+    /// [`lookup`](Self::lookup) for many sources against one target, under a
+    /// single read lock and walking the target's chain only once.
+    pub fn lookup_many<'s>(
+        &self,
+        target: &str,
+        sources: impl IntoIterator<Item = &'s str>,
+    ) -> Vec<Option<Mat4>> {
+        let frames = self.frames.read();
+        let target_walk = walk_to_root(&frames, target).map(|(m, r)| (m.inverse(), r));
+        sources
+            .into_iter()
+            .map(|source| {
+                if source == target {
+                    return Some(Mat4::IDENTITY);
+                }
+                let (target_t_root, root_t) = target_walk?;
+                let (root_t_source, root_s) = walk_to_root(&frames, source)?;
+                (root_s == root_t).then(|| target_t_root * root_t_source)
+            })
+            .collect()
+    }
+
     /// Like [`lookup`](Self::lookup), but evaluates every hop at `stamp_ns` by
     /// interpolating between the two bracketing samples (slerp on rotation,
     /// lerp on translation). Stamps before a frame's oldest sample or after its
@@ -127,7 +149,7 @@ impl TfTree {
             return None;
         }
         if let Some((_, root)) = walk_to_root(&frames, frame) {
-            Some(root)
+            Some(root.to_string())
         } else {
             Some(frame.to_string())
         }
@@ -152,12 +174,8 @@ impl TfTree {
         if !tgt_present {
             return format!("target frame '{target}' not in TF tree");
         }
-        let src_root = walk_to_root(&frames, source)
-            .map(|(_, r)| r)
-            .unwrap_or_else(|| source.to_string());
-        let tgt_root = walk_to_root(&frames, target)
-            .map(|(_, r)| r)
-            .unwrap_or_else(|| target.to_string());
+        let src_root = walk_to_root(&frames, source).map_or(source, |(_, r)| r);
+        let tgt_root = walk_to_root(&frames, target).map_or(target, |(_, r)| r);
         if src_root == tgt_root {
             // Shouldn't happen if lookup returned None, but handle gracefully.
             format!("chain reaches a common root '{src_root}' but lookup still failed")
@@ -255,41 +273,44 @@ fn interp_at(history: &VecDeque<TfSample>, stamp_ns: i64) -> Option<Mat4> {
 
 /// Walks `frame` up the parent chain using each hop's latest sample. Returns
 /// `(root_T_frame, root_name)`. `None` on a parent cycle (malformed tree).
-fn walk_to_root(
-    frames: &HashMap<String, TransformEntry>,
-    frame: &str,
-) -> Option<(Mat4, String)> {
-    let mut cur = frame.to_string();
+/// Allocation-free: a chain longer than the number of frames must loop.
+fn walk_to_root<'a>(
+    frames: &'a HashMap<String, TransformEntry>,
+    frame: &'a str,
+) -> Option<(Mat4, &'a str)> {
+    let mut cur = frame;
     let mut accum = Mat4::IDENTITY;
-    let mut visited = std::collections::HashSet::new();
-    while let Some(entry) = frames.get(&cur) {
-        if !visited.insert(cur.clone()) {
+    let mut hops = 0usize;
+    while let Some(entry) = frames.get(cur) {
+        hops += 1;
+        if hops > frames.len() {
             log::warn!("tf: cycle detected at frame {cur}");
             return None;
         }
         accum = entry.xform * accum;
-        cur = entry.parent.clone();
+        cur = entry.parent.as_str();
     }
     Some((accum, cur))
 }
 
 /// Like [`walk_to_root`], but evaluates each hop at `stamp_ns` via [`interp_at`].
-fn walk_to_root_at(
-    frames: &HashMap<String, TransformEntry>,
-    frame: &str,
+fn walk_to_root_at<'a>(
+    frames: &'a HashMap<String, TransformEntry>,
+    frame: &'a str,
     stamp_ns: i64,
-) -> Option<(Mat4, String)> {
-    let mut cur = frame.to_string();
+) -> Option<(Mat4, &'a str)> {
+    let mut cur = frame;
     let mut accum = Mat4::IDENTITY;
-    let mut visited = std::collections::HashSet::new();
-    while let Some(entry) = frames.get(&cur) {
-        if !visited.insert(cur.clone()) {
+    let mut hops = 0usize;
+    while let Some(entry) = frames.get(cur) {
+        hops += 1;
+        if hops > frames.len() {
             log::warn!("tf: cycle detected at frame {cur}");
             return None;
         }
         let hop = interp_at(&entry.history, stamp_ns).unwrap_or(entry.xform);
         accum = hop * accum;
-        cur = entry.parent.clone();
+        cur = entry.parent.as_str();
     }
     Some((accum, cur))
 }

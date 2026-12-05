@@ -88,6 +88,10 @@ impl TfAxesRegistry {
             set.into_iter().collect()
         };
 
+        // All lookups first, in one batch, so the scene write lock below is
+        // held only for the cheap scene updates.
+        let lookups = tf.lookup_many(reference_frame, names.iter().map(String::as_str));
+
         let axis_length = self.current_length();
         let mut inner = self.inner.lock();
         // When the user changes the scale, every existing Frame's primitive
@@ -95,15 +99,9 @@ impl TfAxesRegistry {
         let scale_changed = (inner.last_applied - axis_length).abs() > 1e-6;
         inner.last_applied = axis_length;
         let mut scene_w = scene.write();
-        for name in names {
-            let world = if name == reference_frame {
-                ROS_TO_WORLD
-            } else {
-                match tf.lookup(reference_frame, &name) {
-                    Some(m) => ROS_TO_WORLD * m,
-                    None => continue,
-                }
-            };
+        for (name, lookup) in names.into_iter().zip(lookups) {
+            let Some(m) = lookup else { continue };
+            let world = ROS_TO_WORLD * m;
 
             let (id, is_new) = match inner.ids.get(&name) {
                 Some(&id) => (id, false),
