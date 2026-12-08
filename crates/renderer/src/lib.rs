@@ -12,4 +12,4 @@ pub mod renderer;
 
 pub use camera::{CameraUniform, OrbitCamera};
 pub use gpu::GpuContext;
-pub use renderer::{FrameStats, OverlayContext, Renderer};
+pub use renderer::{FrameStats, OverlayContext, Renderer, CLEAR_COLOR};

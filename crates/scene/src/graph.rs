@@ -132,6 +132,10 @@ pub struct SceneGraph {
     /// Same as `revision`, but one counter per primitive kind. A moving TF
     /// frame then doesn't force the arrow or point passes to rebuild.
     kind_revisions: [u64; PRIM_KINDS],
+    /// Changes only for what the UI shows: entities added or removed, label,
+    /// kind, visibility, style overrides. Not for moves or same-shaped
+    /// re-publishes, so the UI isn't rebuilt on every TF tick or sensor message.
+    ui_revision: u64,
 }
 
 impl Default for SceneGraph {
@@ -148,6 +152,7 @@ impl SceneGraph {
             style_overrides: HashMap::new(),
             revision: 0,
             kind_revisions: [0; PRIM_KINDS],
+            ui_revision: 0,
         }
     }
 
@@ -160,6 +165,11 @@ impl SceneGraph {
     /// whenever one of them is added, removed, restyled, moved or hidden.
     pub fn kind_revision(&self, kinds: &[PrimKind]) -> u64 {
         kinds.iter().map(|k| self.kind_revisions[*k as usize]).sum()
+    }
+
+    /// See the `ui_revision` field.
+    pub fn ui_revision(&self) -> u64 {
+        self.ui_revision
     }
 
     fn bump(&mut self, kind: PrimKind) {
@@ -180,12 +190,18 @@ impl SceneGraph {
     pub fn upsert(&mut self, mut entity: SceneEntity) {
         entity.dirty = true;
         let mut old_kind = None;
+        let mut ui_changed = true;
         if let Some(existing) = self.entities.get(&entity.id) {
             entity.visible = existing.visible;
             // Monotonic per-entity revision across re-publishes, so consumers
             // (e.g. MeshPass) can detect "this is new payload data".
             entity.revision = existing.revision.wrapping_add(1);
             old_kind = Some(existing.primitive.kind());
+            ui_changed = existing.label != entity.label
+                || existing.primitive.kind() != entity.primitive.kind();
+        }
+        if ui_changed {
+            self.ui_revision += 1;
         }
         if let Some(ov) = self.style_overrides.get(&entity.id).copied() {
             apply_override(&mut entity.primitive, ov);
@@ -212,6 +228,7 @@ impl SceneGraph {
             self.bump(kind);
             if old_kind != kind {
                 self.kind_revisions[old_kind as usize] += 1;
+                self.ui_revision += 1;
             }
         }
     }
@@ -232,6 +249,7 @@ impl SceneGraph {
             e.revision = e.revision.wrapping_add(1);
         }
         self.bump_entity(id);
+        self.ui_revision += 1;
     }
 
     /// Set (or clear) the per-entity scale override. Semantics depend on the
@@ -251,6 +269,7 @@ impl SceneGraph {
             e.revision = e.revision.wrapping_add(1);
         }
         self.bump_entity(id);
+        self.ui_revision += 1;
     }
 
     /// Set (or clear) the per-entity arrow head-size override. Absolute
@@ -270,6 +289,7 @@ impl SceneGraph {
             e.revision = e.revision.wrapping_add(1);
         }
         self.bump_entity(id);
+        self.ui_revision += 1;
     }
 
     /// Update the transform. Bumps revision so the renderer picks up the new
@@ -295,6 +315,7 @@ impl SceneGraph {
             }
             e.visible = visible;
             self.bump_entity(id);
+            self.ui_revision += 1;
         }
     }
 
@@ -302,6 +323,7 @@ impl SceneGraph {
         let removed = self.entities.remove(&id);
         if let Some(e) = &removed {
             self.bump(e.primitive.kind());
+            self.ui_revision += 1;
         }
         removed
     }
@@ -725,5 +747,33 @@ mod tests {
         // Removing an arrow entity invalidates arrows.
         g.remove(EntityId(1));
         assert!(g.kind_revision(&[PrimKind::Arrows]) > arrows);
+    }
+
+    #[test]
+    fn ui_revision_ignores_moves_and_same_shaped_republish() {
+        let mut g = SceneGraph::new("map");
+        let pts = || ScenePrimitive::Points(vec![]);
+        g.upsert(SceneEntity::new(EntityId(1), pts()).with_label("/scan"));
+        let r = g.ui_revision();
+
+        g.update_transform(EntityId(1), Mat4::from_translation(Vec3::X));
+        g.upsert(SceneEntity::new(EntityId(1), pts()).with_label("/scan"));
+        assert_eq!(
+            g.ui_revision(),
+            r,
+            "moves and re-publishes don't touch the UI"
+        );
+
+        g.upsert(SceneEntity::new(EntityId(1), pts()).with_label("/scan2"));
+        assert!(g.ui_revision() > r, "label change");
+        let r = g.ui_revision();
+        g.set_visible(EntityId(1), false);
+        assert!(g.ui_revision() > r, "visibility change");
+        let r = g.ui_revision();
+        g.upsert(SceneEntity::new(EntityId(2), pts()));
+        assert!(g.ui_revision() > r, "new entity");
+        let r = g.ui_revision();
+        g.remove(EntityId(2));
+        assert!(g.ui_revision() > r, "removed entity");
     }
 }

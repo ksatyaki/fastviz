@@ -33,6 +33,14 @@ pub struct FrameStats {
 /// jitter you'd get from any single frame stalling on swapchain acquisition.
 const FRAME_TIME_LOWPASS_TAU: f32 = 0.25;
 
+/// Window background color (behind the 3D scene and the UI panels).
+pub const CLEAR_COLOR: wgpu::Color = wgpu::Color {
+    r: 0.07,
+    g: 0.07,
+    b: 0.10,
+    a: 1.0,
+};
+
 pub struct Renderer {
     pub gpu: GpuContext,
     pub camera: OrbitCamera,
@@ -168,12 +176,7 @@ impl Renderer {
                     view: color_view,
                     resolve_target,
                     ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color {
-                            r: 0.07,
-                            g: 0.07,
-                            b: 0.10,
-                            a: 1.0,
-                        }),
+                        load: wgpu::LoadOp::Clear(CLEAR_COLOR),
                         store: color_store,
                     },
                 })],
@@ -210,6 +213,8 @@ impl Renderer {
 
         overlay(OverlayContext {
             encoder: &mut encoder,
+            target: &frame.texture,
+            surface_copy_dst: self.gpu.surface_copy_dst,
             view: &view,
             device: &self.gpu.device,
             queue: &self.gpu.queue,
@@ -235,6 +240,9 @@ impl Renderer {
 /// texture immediately after the 3D passes.
 pub struct OverlayContext<'a> {
     pub encoder: &'a mut wgpu::CommandEncoder,
+    /// The frame's swapchain texture (copy target when `surface_copy_dst`).
+    pub target: &'a wgpu::Texture,
+    pub surface_copy_dst: bool,
     pub view: &'a wgpu::TextureView,
     pub device: &'a wgpu::Device,
     pub queue: &'a wgpu::Queue,

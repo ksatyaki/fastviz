@@ -25,6 +25,8 @@ pub struct GpuContext {
     pub msaa_view: Option<wgpu::TextureView>,
     /// True on a discrete GPU. Turns on MSAA and other costly visual extras.
     pub high_quality: bool,
+    /// The swapchain texture accepts copies (`COPY_DST`).
+    pub surface_copy_dst: bool,
 }
 
 pub const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
@@ -92,8 +94,15 @@ impl GpuContext {
             .find(|f| !f.is_srgb())
             .unwrap_or(surface_caps.formats[0]);
 
+        // COPY_DST lets the UI layer copy its cached panel pixels straight
+        // into the frame instead of repainting them (see app egui_state).
+        let surface_copy_dst = surface_caps.usages.contains(wgpu::TextureUsages::COPY_DST);
+        let mut usage = wgpu::TextureUsages::RENDER_ATTACHMENT;
+        if surface_copy_dst {
+            usage |= wgpu::TextureUsages::COPY_DST;
+        }
         let surface_config = wgpu::SurfaceConfiguration {
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            usage,
             format: surface_format,
             width: width.max(1),
             height: height.max(1),
@@ -123,7 +132,7 @@ impl GpuContext {
             1
         };
         log::info!(
-            "surface {}x{} {:?} present={:?} msaa={sample_count}",
+            "surface {}x{} {:?} present={:?} msaa={sample_count} copy_dst={surface_copy_dst}",
             surface_config.width,
             surface_config.height,
             surface_format,
@@ -151,6 +160,7 @@ impl GpuContext {
             sample_count,
             msaa_view,
             high_quality,
+            surface_copy_dst,
         })
     }
 

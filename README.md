@@ -87,7 +87,8 @@ fastviz [--ref-frame FRAME] [--config PATH] [--urdf PATH] [--width N] [--height 
 ### Performance
 
 - MSAA anti-aliasing, the 0.1 m reference-grid lines and soft window shadows are on only with a discrete GPU. On integrated GPUs and CPU rendering (llvmpipe) they cost more than the actual scene.
-- The view redraws only when something changes (input, new data, UI animation), plus a slow 4 Hz refresh. The status bar shows the redraw rate (`fps`) and the cost of one frame (`draw`).
+- The view redraws only when something changes (input, new data, UI animation), plus a slow 2 Hz refresh. The status bar shows the redraw rate (`fps`) and the cost of one frame (`draw`); both update at 2 Hz.
+- The side panels are rebuilt only on input or when the entity list changes. Their pixels are kept in a texture and copied into each frame. While a popup or menu overlaps the 3D view, the UI is drawn the normal way instead.
 - No discrete GPU but an Intel/AMD built-in one? Make sure its Vulkan driver is installed (`mesa-vulkan-drivers`) and, in Docker, that `/dev/dri` is passed through. `vulkaninfo --summary` should not list only `llvmpipe`.
 - `FASTVIZ_PROFILE=1` prints per-stage frame times every 2 s. `--mock` with `FASTVIZ_MOCK_MAP=<cells>` and `FASTVIZ_MOCK_ARROWS=<n>` gives a test scene without ROS.
 

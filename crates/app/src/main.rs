@@ -47,16 +47,25 @@ struct App {
 /// How often to check the scene for changes made by ROS threads while idle.
 /// Caps the redraw rate driven by incoming data at ~200 Hz.
 const SCENE_POLL: std::time::Duration = std::time::Duration::from_millis(5);
-/// Slowest idle redraw, so UI text fed from outside the scene (ROS topic
-/// lists, stats) stays fresh.
-const IDLE_REDRAW: std::time::Duration = std::time::Duration::from_millis(250);
+/// The UI is rebuilt at least this often, so text fed from outside the scene
+/// (fps/draw stats, ROS topic lists) stays fresh. Otherwise only on input,
+/// egui's own repaint requests, or a change in what the entity list shows.
+const UI_REFRESH: std::time::Duration = std::time::Duration::from_millis(500);
 
 struct AppContext {
     /// Scene revision of the last drawn frame; a newer one means redraw.
     last_drawn_revision: u64,
-    last_draw_at: std::time::Instant,
+    /// When the UI was last rebuilt, and the scene's `ui_revision` then.
+    last_ui_at: std::time::Instant,
+    last_ui_revision: u64,
+    /// Input egui cares about arrived since the last UI rebuild.
+    ui_input_pending: bool,
     /// When egui asked to be repainted next (animations, tooltips).
     next_ui_repaint: Option<std::time::Instant>,
+    /// Next rate-publish tick (publish tool), so it fires while idle.
+    next_publish: Option<std::time::Instant>,
+    /// 3D view area in pixels (x, y, w, h): the window minus the UI panels.
+    scene_px: [u32; 4],
     window: Arc<Window>,
     renderer: Renderer,
     egui: EguiState,
@@ -289,9 +298,10 @@ impl ApplicationHandler for App {
         };
         let now = std::time::Instant::now();
         let changed = ctx.scene.read().revision() != ctx.last_drawn_revision;
-        let ui_due = ctx.next_ui_repaint.is_some_and(|t| t <= now);
-        let stale = now.duration_since(ctx.last_draw_at) >= IDLE_REDRAW;
-        if changed || ui_due || stale {
+        let ui_due = ctx.next_ui_repaint.is_some_and(|t| t <= now)
+            || now.duration_since(ctx.last_ui_at) >= UI_REFRESH;
+        let publish_due = ctx.next_publish.is_some_and(|t| t <= now);
+        if changed || ui_due || publish_due {
             ctx.window.request_redraw();
         }
         let mut wake = now + SCENE_POLL;
@@ -421,8 +431,12 @@ impl ApplicationHandler for App {
 
         self.ctx = Some(AppContext {
             last_drawn_revision: u64::MAX,
-            last_draw_at: std::time::Instant::now(),
+            last_ui_at: std::time::Instant::now(),
+            last_ui_revision: u64::MAX,
+            ui_input_pending: true,
             next_ui_repaint: None,
+            next_publish: None,
+            scene_px: [0, 0, u32::MAX, u32::MAX],
             window,
             renderer,
             egui,
@@ -473,6 +487,7 @@ impl ApplicationHandler for App {
         // would redraw forever. Its real repaint requests come via
         // `repaint_delay` (see `draw`).
         if response.repaint && !matches!(event, WindowEvent::RedrawRequested) {
+            ctx.ui_input_pending = true;
             ctx.window.request_redraw();
         }
 
@@ -481,12 +496,14 @@ impl ApplicationHandler for App {
 
             WindowEvent::Resized(size) => {
                 ctx.renderer.resize(size.width, size.height);
+                ctx.ui_input_pending = true;
                 ctx.window.request_redraw();
             }
 
             WindowEvent::ScaleFactorChanged { .. } => {
                 let s = ctx.window.inner_size();
                 ctx.renderer.resize(s.width, s.height);
+                ctx.ui_input_pending = true;
                 ctx.window.request_redraw();
             }
 
@@ -838,8 +855,14 @@ impl AppContext {
         // Runtime "Load config…" request collected this frame, if any.
         #[cfg(feature = "ros")]
         let mut load_request: Option<std::path::PathBuf> = None;
+        // Rebuild the UI only when something it shows may have changed.
+        let now = std::time::Instant::now();
+        let rebuild_ui = self.ui_input_pending
+            || self.scene.read().ui_revision() != self.last_ui_revision
+            || now.duration_since(self.last_ui_at) >= UI_REFRESH
+            || self.next_ui_repaint.is_some_and(|t| t <= now);
         let mut scene_rect = egui::Rect::EVERYTHING;
-        let full_output = {
+        let full_output = rebuild_ui.then(|| {
             let high_quality = self.renderer.gpu.high_quality;
             let scene_rect_out = &mut scene_rect;
             let window = self.window.clone();
@@ -911,7 +934,7 @@ impl AppContext {
                 }
                 *scene_rect_out = egui_ctx.available_rect();
             })
-        };
+        });
 
         self.renderer.prof.mark("ui_build");
 
@@ -1020,38 +1043,45 @@ impl AppContext {
         self.renderer.reference_grid.visible = self.show_reference_grid;
 
         self.renderer.prof.mark("misc");
-        // egui's next requested repaint (animations, tooltips).
-        self.next_ui_repaint = full_output
-            .viewport_output
-            .get(&egui::ViewportId::ROOT)
-            .map(|v| v.repaint_delay)
-            .filter(|d| *d < std::time::Duration::from_secs(3600))
-            .map(|d| std::time::Instant::now() + d);
+        if let Some(out) = &full_output {
+            self.last_ui_at = now;
+            self.ui_input_pending = false;
+            self.last_ui_revision = self.scene.read().ui_revision();
+            // egui's next requested repaint (animations, tooltips).
+            self.next_ui_repaint = out
+                .viewport_output
+                .get(&egui::ViewportId::ROOT)
+                .map(|v| v.repaint_delay)
+                .filter(|d| *d < std::time::Duration::from_secs(3600))
+                .map(|d| now + d);
+            // 3D view area = what the panels leave free, in whole pixels.
+            // The same rect clips the 3D pass and bounds the UI strips.
+            let ppp = out.pixels_per_point;
+            let px = |v: f32| (v * ppp).round().max(0.0) as u32;
+            let (x0, y0) = (px(scene_rect.min.x), px(scene_rect.min.y));
+            let (x1, y1) = (px(scene_rect.max.x), px(scene_rect.max.y));
+            self.scene_px = [x0, y0, x1.saturating_sub(x0), y1.saturating_sub(y0)];
+        }
         // Keep rate publishing ticking while the view is otherwise idle.
         #[cfg(feature = "ros")]
-        if self.publish.repeat {
-            if let Some(t) = self.publish.last_publish {
-                let due =
-                    t + std::time::Duration::from_secs_f32(1.0 / self.publish.rate_hz.max(0.1));
-                self.next_ui_repaint = Some(self.next_ui_repaint.map_or(due, |x| x.min(due)));
-            }
+        {
+            self.next_publish = if self.publish.repeat {
+                self.publish.last_publish.map(|t| {
+                    t + std::time::Duration::from_secs_f32(1.0 / self.publish.rate_hz.max(0.1))
+                })
+            } else {
+                None
+            };
         }
 
-        // Clip the 3D pass to the part of the window the panels leave free.
-        let ppp = full_output.pixels_per_point;
-        self.renderer.scissor = Some([
-            (scene_rect.min.x * ppp).max(0.0) as u32,
-            (scene_rect.min.y * ppp).max(0.0) as u32,
-            (scene_rect.width() * ppp).ceil().max(0.0) as u32,
-            (scene_rect.height() * ppp).ceil().max(0.0) as u32,
-        ]);
+        self.renderer.scissor = Some(self.scene_px);
 
         // 3. Render the 3D scene + egui overlay.
         self.last_drawn_revision = self.scene.read().revision();
-        self.last_draw_at = std::time::Instant::now();
         let egui = &mut self.egui;
+        let scene_px = self.scene_px;
         let render_result = self.renderer.render(&self.scene, |overlay| {
-            egui.render(overlay, full_output);
+            egui.render(overlay, full_output, scene_px);
         });
 
         if let Err(e) = render_result {
