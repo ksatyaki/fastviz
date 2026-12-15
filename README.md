@@ -25,6 +25,17 @@ The installed binary has the ROS lib directory baked into its rpath, so you do *
 
 Replace `OWNER/REPO` with the repo slug (or just download the asset from the Releases page in a browser). For other install options (tarball, building from source, dev container), see [Dev setup](#dev-setup) below.
 
+### Any Linux distro (pixi)
+
+Conda packages built against [RoboStack](https://robostack.github.io) are published to the `fastviz` channel on prefix.dev. No system ROS install is needed:
+
+```sh
+pixi global install -c https://prefix.dev/fastviz -c robostack-jazzy -c conda-forge ros-jazzy-fastviz
+fastviz --mock
+```
+
+For Humble, use `robostack-humble` and `ros-humble-fastviz`. The GPU driver comes from the host.
+
 ## Use
 
 Source ROS2 first, then launch with a config file:
@@ -189,6 +200,17 @@ cargo build --release
 ```
 
 The binary lands at `target/release/app`. Toolchain version is pinned in [rust-toolchain.toml](rust-toolchain.toml); [rustup](https://rustup.rs) picks it up automatically.
+
+### pixi (any Linux distro, no Docker)
+
+[pixi](https://pixi.sh) pulls ROS from [RoboStack](https://robostack.github.io) plus the Rust toolchain, clang and windowing libs into `.pixi/`, so it works on Fedora, Arch, etc. and uses the host GPU driver directly.
+
+```sh
+pixi run mock                 # Jazzy (default env), mock scene
+pixi run run --config configs/default.toml
+pixi run -e humble build      # Humble
+pixi run package              # conda package -> target/conda-output/
+```
 
 ### Dev container
 

@@ -1,0 +1,75 @@
+[workspace]
+name = "fastviz"
+channels = ["conda-forge"]
+platforms = ["linux-64"]
+
+# Build toolchain + bindgen deps for r2r. GPU drivers come from the host:
+# the conda Vulkan loader reads the host's ICD manifests.
+[dependencies]
+rust = ">=1.85"
+c-compiler = "*"
+cxx-compiler = "*"
+# r2r's bindgen produces opaque rosidl structs with clang >= 23.
+clang = "18.*"
+libclang = "18.*"
+pkg-config = "*"
+libvulkan-loader = "*"
+libxkbcommon = "*"
+wayland = "*"
+xorg-libx11 = "*"
+xorg-libxcursor = "*"
+xorg-libxrandr = "*"
+xorg-libxi = "*"
+rattler-build = "*"
+
+[tasks]
+build = "cargo build --release --bin app"
+mock = "cargo run --release --bin app -- --mock"
+run = "cargo run --release --bin app --"
+check = "cargo clippy --workspace --all-targets --locked -- -D warnings"
+test = "cargo test --workspace --locked"
+
+[activation.env]
+LIBCLANG_PATH = "$CONDA_PREFIX/lib"
+
+[feature.jazzy]
+channels = ["robostack-jazzy"]
+
+[feature.jazzy.activation.env]
+CARGO_TARGET_DIR = "$PIXI_PROJECT_ROOT/target/pixi-jazzy"
+
+[feature.jazzy.tasks]
+package = "rattler-build build --experimental -r recipe -m recipe/jazzy.yaml -c robostack-jazzy -c conda-forge --output-dir target/conda-output"
+
+[feature.jazzy.dependencies]
+ros-jazzy-rcl = "*"
+ros-jazzy-rcl-action = "*"
+ros-jazzy-tf2-msgs = "*"
+ros-jazzy-nav-msgs = "*"
+ros-jazzy-sensor-msgs = "*"
+ros-jazzy-geometry-msgs = "*"
+ros-jazzy-visualization-msgs = "*"
+ros-jazzy-rmw-fastrtps-cpp = "*"
+
+[feature.humble]
+channels = ["robostack-humble"]
+
+[feature.humble.activation.env]
+CARGO_TARGET_DIR = "$PIXI_PROJECT_ROOT/target/pixi-humble"
+
+[feature.humble.tasks]
+package = "rattler-build build --experimental -r recipe -m recipe/humble.yaml -c robostack-humble -c conda-forge --output-dir target/conda-output"
+
+[feature.humble.dependencies]
+ros-humble-rcl = "*"
+ros-humble-rcl-action = "*"
+ros-humble-tf2-msgs = "*"
+ros-humble-nav-msgs = "*"
+ros-humble-sensor-msgs = "*"
+ros-humble-geometry-msgs = "*"
+ros-humble-visualization-msgs = "*"
+ros-humble-rmw-fastrtps-cpp = "*"
+
+[environments]
+default = { features = ["jazzy"], solve-group = "jazzy" }
+humble = { features = ["humble"], solve-group = "humble" }

@@ -1,0 +1,84 @@
+# Conda package for fastviz, built with rattler-build against RoboStack.
+# One build per ROS distro (r2r links that distro's rcl):
+#
+#   pixi run package             # jazzy -> target/conda-output/linux-64/ros-jazzy-fastviz-*.conda
+#   pixi run -e humble package
+context:
+  version: ${{ load_from_file("Cargo.toml").workspace.package.version }}
+
+package:
+  name: ros-${{ ros_distro }}-fastviz
+  version: ${{ version }}
+
+source:
+  path: ..
+  use_gitignore: true
+
+build:
+  number: 0
+  script:
+    env:
+      ROS_DISTRO: ${{ ros_distro }}
+    content: |
+      export AMENT_PREFIX_PATH="$PREFIX"
+      export LIBCLANG_PATH="$BUILD_PREFIX/lib"
+      # r2r build scripts load ROS typesupport libs from the host prefix.
+      LD_LIBRARY_PATH="$PREFIX/lib" cargo build --release --locked --bin app
+      install -Dm755 target/release/app "$PREFIX/bin/fastviz"
+      for f in configs/default.toml configs/simple.toml configs/turtlebot4.toml; do
+        install -Dm644 "$f" "$PREFIX/share/fastviz/$f"
+      done
+      install -Dm644 icons/fastviz.desktop "$PREFIX/share/applications/fastviz.desktop"
+      install -Dm644 icons/fastviz_round_f_square_1024.png \
+        "$PREFIX/share/icons/hicolor/1024x1024/apps/fastviz.png"
+
+requirements:
+  build:
+    - ${{ compiler('c') }}
+    - ${{ compiler('cxx') }}
+    - rust
+    # r2r's bindgen produces opaque rosidl structs with clang >= 23.
+    - clang 18.*
+    - libclang 18.*
+    - pkg-config
+  host:
+    - ros-${{ ros_distro }}-rcl
+    - ros-${{ ros_distro }}-rcl-action
+    - ros-${{ ros_distro }}-tf2-msgs
+    - ros-${{ ros_distro }}-nav-msgs
+    - ros-${{ ros_distro }}-sensor-msgs
+    - ros-${{ ros_distro }}-geometry-msgs
+    - ros-${{ ros_distro }}-visualization-msgs
+    - ros-${{ ros_distro }}-rmw-fastrtps-cpp
+  run:
+    - ros-${{ ros_distro }}-rcl
+    - ros-${{ ros_distro }}-rcl-action
+    - ros-${{ ros_distro }}-tf2-msgs
+    - ros-${{ ros_distro }}-nav-msgs
+    - ros-${{ ros_distro }}-sensor-msgs
+    - ros-${{ ros_distro }}-geometry-msgs
+    - ros-${{ ros_distro }}-visualization-msgs
+    - ros-${{ ros_distro }}-rmw-fastrtps-cpp
+    # winit / wgpu dlopen these at runtime; the GPU driver itself comes from the host.
+    - libvulkan-loader
+    - libxkbcommon
+    - wayland
+    - xorg-libx11
+    - xorg-libxcursor
+    - xorg-libxrandr
+    - xorg-libxi
+
+tests:
+  - script:
+      - test -x "$PREFIX/bin/fastviz"
+      - test -f "$PREFIX/share/fastviz/configs/default.toml"
+
+about:
+  homepage: https://github.com/ksatyaki/fastviz
+  repository: https://github.com/ksatyaki/fastviz
+  license: GPL-3.0-or-later
+  license_file: LICENSE
+  summary: A fast ROS 2 visualizer built on wgpu + egui.
+  description: |
+    A Rust-based ROS 2 visualizer and RViz alternative: TF, OccupancyGrid, poses,
+    paths, LaserScan, PointCloud2, URDF with meshes, and Marker(Array).

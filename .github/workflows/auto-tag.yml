@@ -46,6 +46,8 @@ jobs:
     if: needs.tag.outputs.tag != ''
     permissions:
       contents: write
+      # Lets release.yml's conda job get an OIDC token for prefix.dev uploads.
+      id-token: write
     uses: ./.github/workflows/release.yml
     with:
       tag: ${{ needs.tag.outputs.tag }}

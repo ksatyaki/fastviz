@@ -111,3 +111,49 @@ jobs:
           fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Conda packages (ros-<distro>-fastviz) built against RoboStack and uploaded
+  # to prefix.dev by trusted publishing: no secret, the job's GitHub OIDC token
+  # is accepted because ksatyaki/fastviz is listed under the channel's
+  # Repository Access (both release.yml and auto-tag.yml, which calls us).
+  build-conda:
+    name: conda ${{ matrix.ros }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - ros: jazzy
+            env: default
+          - ros: humble
+            env: humble
+    env:
+      PREFIX_CHANNEL: ${{ vars.PREFIX_CHANNEL || 'fastviz' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - uses: prefix-dev/setup-pixi@v0.11.3
+        with:
+          environments: ${{ matrix.env }}
+
+      - name: Build package
+        run: pixi run -e ${{ matrix.env }} package
+
+      - name: Attach to release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          files: target/conda-output/linux-64/*.conda
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload to prefix.dev
+        run: |
+          pixi run -e ${{ matrix.env }} rattler-build upload prefix --skip-existing \
+            --channel "$PREFIX_CHANNEL" target/conda-output/linux-64/*.conda
