@@ -133,7 +133,7 @@ jobs:
           - ros: humble
             env: humble
     env:
-      PREFIX_CHANNEL: ${{ vars.PREFIX_CHANNEL || 'fastviz' }}
+      PREFIX_CHANNEL: ${{ vars.PREFIX_CHANNEL || 'ksatyaki/fastviz' }}
     steps:
       - uses: actions/checkout@v4
         with:

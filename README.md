@@ -4,7 +4,39 @@ A Rust-based ROS2 visualizer built on `wgpu` + `egui`. RViz alternative.
 
 <img src="Screenshot.png" alt="Screenshot" width="720"/>
 
-## Quickstart (.deb)
+## Install
+
+### Any Linux distro (pixi)
+
+fastviz is published as a conda package on the [`ksatyaki/fastviz` channel on prefix.dev](https://prefix.dev/channels/@ksatyaki/fastviz), built against [RoboStack](https://robostack.github.io). It works on Fedora, Arch, Ubuntu, etc. and needs no system ROS install. Install [pixi](https://pixi.sh) if you don't have it:
+
+```sh
+curl -fsSL https://pixi.sh/install.sh | sh
+```
+
+Then install fastviz as a global tool (ROS Jazzy):
+
+```sh
+pixi global install -c https://prefix.dev/ksatyaki/fastviz -c robostack-jazzy -c conda-forge ros-jazzy-fastviz
+fastviz --mock    # test scene, no ROS traffic needed
+```
+
+For ROS Humble, use `-c robostack-humble` and `ros-humble-fastviz`. Upgrade later with `pixi global update`.
+
+To add it to an existing pixi/RoboStack workspace instead:
+
+```sh
+pixi workspace channel add https://prefix.dev/ksatyaki/fastviz
+pixi add ros-jazzy-fastviz
+```
+
+Notes:
+
+- The bundled configs are in `~/.pixi/envs/ros-jazzy-fastviz/share/fastviz/configs/`.
+- No need to source a ROS setup script. To see topics from another ROS install (system, Docker, robot), use the same `ROS_DOMAIN_ID` and RMW (the package uses Fast DDS, the ROS default).
+- The GPU driver comes from the host, so Vulkan works as it does for any native app.
+
+### Ubuntu (.deb)
 
 Each tagged release publishes Ubuntu 22.04 / ROS Humble and Ubuntu 24.04 / ROS Jazzy artifacts on the [Releases page](../../releases), as both a tarball and a `.deb`. The `.deb` is the fastest path — it declares all runtime dependencies, including the ROS message packages and Vulkan loader, so `apt` pulls them in for you.
 
@@ -25,20 +57,9 @@ The installed binary has the ROS lib directory baked into its rpath, so you do *
 
 Replace `OWNER/REPO` with the repo slug (or just download the asset from the Releases page in a browser). For other install options (tarball, building from source, dev container), see [Dev setup](#dev-setup) below.
 
-### Any Linux distro (pixi)
-
-Conda packages built against [RoboStack](https://robostack.github.io) are published to the `fastviz` channel on prefix.dev. No system ROS install is needed:
-
-```sh
-pixi global install -c https://prefix.dev/fastviz -c robostack-jazzy -c conda-forge ros-jazzy-fastviz
-fastviz --mock
-```
-
-For Humble, use `robostack-humble` and `ros-humble-fastviz`. The GPU driver comes from the host.
-
 ## Use
 
-Source ROS2 first, then launch with a config file:
+Launch with a config file (with a `.deb` or source build, source ROS2 first; pixi installs don't need it):
 
 ```sh
 source /opt/ros/jazzy/setup.bash
